@@ -38,12 +38,19 @@ async function req(method, path, body) {
   return res.json();
 }
 
+function camelSets(session) {
+  const sets = session.sets.map(set => Object.fromEntries(
+    Object.entries(set).map(([key, v]) => [key.replace(/_(\w)/g, (_, c) => c.toUpperCase()), v])
+  ));
+  return { ...session, sets };
+}
+
 export const getUsers    = ()     => req('GET',  '/users');
 export const createUser  = name   => req('POST', '/users', { name });
 export const updateUser  = (id, name) => req('PUT', `/users/${id}`, { name });
 
-export const getSessions   = userId => req('GET',    `/sessions?userId=${userId}`);
-export const getSession    = id     => req('GET',    `/sessions/${id}`);
+export const getSessions   = async userId => (await req('GET', `/sessions?userId=${userId}`)).map(camelSets);
+export const getSession    = async id     => camelSets(await req('GET', `/sessions/${id}`));
 export const createSession = data   => req('POST',   '/sessions', data);
 export const updateSession = (id, data) => req('PUT', `/sessions/${id}`, data);
 export const deleteSession = id     => req('DELETE', `/sessions/${id}`);

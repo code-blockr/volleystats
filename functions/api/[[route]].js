@@ -27,6 +27,11 @@ function checkAuth(request, env) {
   return request.headers.get('X-App-Password') === env.APP_PASSWORD;
 }
 
+// \b\w treats é as a word break, which turned Renée into RenéE.
+function titleCase(name) {
+  return name.trim().replace(/(?<![\p{L}\p{M}])\p{L}/gu, c => c.toUpperCase());
+}
+
 async function handleGetUsers(env) {
   const { results } = await env.DB.prepare('SELECT * FROM users ORDER BY name').all();
   return ok(results);
@@ -36,18 +41,10 @@ async function handleCreateUser(request, env) {
   const { name } = await request.json();
   if (!name?.trim()) return err('name required', 400);
 
-  // Title-case the name as we write it, same as wordle-wall does.
-  const clean = name.trim().replace(/\b\w/g, c => c.toUpperCase());
-
-  try {
-    const result = await env.DB.prepare('INSERT INTO users (name) VALUES (?) RETURNING *')
-      .bind(clean)
-      .first();
-    return ok(result, 201);
-  } catch (e) {
-    if (e.message?.includes('UNIQUE')) return err('user already exists', 409);
-    throw e;
-  }
+  const user = await env.DB.prepare('INSERT INTO users (name) VALUES (?) RETURNING *')
+    .bind(titleCase(name))
+    .first();
+  return ok(user, 201);
 }
 
 // Rename only - sessions hang off user_id, so the history follows the rename
@@ -56,57 +53,32 @@ async function handleUpdateUser(id, request, env) {
   const { name } = await request.json();
   if (!name?.trim()) return err('name required', 400);
 
-  const existing = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
-  if (!existing) return err('not found', 404);
-
-  // Same title-casing as create, so a rename can't slip in a format the
-  // create path would have normalised away.
-  const clean = name.trim().replace(/\b\w/g, c => c.toUpperCase());
-
-  try {
-    const result = await env.DB.prepare('UPDATE users SET name = ? WHERE id = ? RETURNING *')
-      .bind(clean, id)
-      .first();
-    return ok(result);
-  } catch (e) {
-    if (e.message?.includes('UNIQUE')) return err('a user with that name already exists', 409);
-    throw e;
-  }
-}
-
-// Stitch a session's sets array onto the session object before returning it.
-function attachSets(session, allSets) {
-  return {
-    ...session,
-    sets: allSets
-      .filter(s => s.session_id === session.id)
-      .sort((a, b) => a.set_number - b.set_number),
-  };
+  const user = await env.DB.prepare('UPDATE users SET name = ? WHERE id = ? RETURNING *')
+    .bind(titleCase(name), id)
+    .first();
+  return user ? ok(user) : err('not found', 404);
 }
 
 async function handleGetSessions(request, env) {
-  const url = new URL(request.url);
-  const userId = parseInt(url.searchParams.get('userId'));
+  const userId = parseInt(new URL(request.url).searchParams.get('userId'));
   if (!userId) return err('userId required', 400);
 
-  const { results: sessions } = await env.DB.prepare(
-    'SELECT * FROM sessions WHERE user_id = ? ORDER BY event_date DESC, created_at DESC'
-  ).bind(userId).all();
+  const [sessions, sets] = await env.DB.batch([
+    env.DB.prepare(
+      'SELECT * FROM sessions WHERE user_id = ? ORDER BY event_date DESC, created_at DESC'
+    ).bind(userId),
+    env.DB.prepare(
+      'SELECT sets.* FROM sets JOIN sessions ON sessions.id = session_id WHERE user_id = ? ORDER BY set_number'
+    ).bind(userId),
+  ]);
 
-  if (!sessions.length) return ok([]);
-
-  // One IN(...) query for all the sets instead of N round-trips, then stitch
-  // them onto their sessions in memory.
-  const ids = sessions.map(s => s.id);
-  const placeholders = ids.map(() => '?').join(',');
-  const { results: sets } = await env.DB.prepare(
-    `SELECT * FROM sets WHERE session_id IN (${placeholders})`
-  ).bind(...ids).all();
-
-  return ok(sessions.map(s => attachSets(s, sets)));
+  return ok(sessions.results.map(s => ({
+    ...s,
+    sets: sets.results.filter(set => set.session_id === s.id),
+  })));
 }
 
-async function handleGetSession(id, env) {
+async function handleGetSession(id, env, status = 200) {
   const session = await env.DB.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first();
   if (!session) return err('not found', 404);
 
@@ -114,49 +86,43 @@ async function handleGetSession(id, env) {
     'SELECT * FROM sets WHERE session_id = ? ORDER BY set_number'
   ).bind(id).all();
 
-  return ok({ ...session, sets });
+  return ok({ ...session, sets }, status);
+}
+
+const SET_COLUMNS = [
+  'kills', 'errors', 'continued_plus', 'continued_minus',
+  'block_kills', 'block_plus', 'block_minus', 'block_errors',
+  'dig_plus', 'digs', 'dig_errors',
+  'pass_4', 'pass_3', 'pass_2', 'pass_1', 'pass_0',
+];
+
+// A new session has no id yet, so null means "the newest session". Safe
+// because batch() is one transaction.
+const INSERT_SET = `
+  INSERT INTO sets (session_id, set_number, ${SET_COLUMNS.join(', ')})
+  VALUES (COALESCE(?, (SELECT MAX(id) FROM sessions)), ?${', ?'.repeat(SET_COLUMNS.length)})`;
+
+const toCamel = column => column.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+
+function insertSets(env, sessionId, sets = []) {
+  return sets.map((set, i) => env.DB.prepare(INSERT_SET).bind(
+    sessionId, i + 1, ...SET_COLUMNS.map(column => set[toCamel(column)] || 0)
+  ));
 }
 
 async function handleCreateSession(request, env) {
   const { userId, eventName, eventDate, notes, mode, sets } = await request.json();
   if (!userId || !eventName || !eventDate || !mode) return err('missing required fields', 400);
 
-  const createdAt = new Date().toISOString();
-
   // D1's batch() runs statements atomically - if one fails, none commit.
-  const insertSession = env.DB.prepare(
-    'INSERT INTO sessions (user_id, event_name, event_date, notes, mode, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *'
-  ).bind(userId, eventName.trim(), eventDate, notes || '', mode, createdAt);
+  const [created] = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO sessions (user_id, event_name, event_date, notes, mode, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id'
+    ).bind(userId, eventName.trim(), eventDate, notes || '', mode, new Date().toISOString()),
+    ...insertSets(env, null, sets),
+  ]);
 
-  const [sessionResult] = await env.DB.batch([insertSession]);
-  const session = sessionResult.results[0];
-
-  if (sets?.length) {
-    const setStmts = sets.map((s, i) =>
-      env.DB.prepare(
-        `INSERT INTO sets (session_id, set_number, kills, errors,
-          continued_plus, continued_minus,
-          block_kills, block_plus, block_minus, block_errors,
-          dig_plus, digs, dig_errors,
-          pass_4, pass_3, pass_2, pass_1, pass_0)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-      ).bind(
-        session.id, i + 1,
-        s.kills || 0, s.errors || 0,
-        s.continuedPlus || 0, s.continuedMinus || 0,
-        s.blockKills || 0, s.blockPlus || 0, s.blockMinus || 0, s.blockErrors || 0,
-        s.digPlus || 0, s.digs || 0, s.digErrors || 0,
-        s.pass4 || 0, s.pass3 || 0, s.pass2 || 0, s.pass1 || 0, s.pass0 || 0
-      )
-    );
-    await env.DB.batch(setStmts);
-  }
-
-  const { results: insertedSets } = await env.DB.prepare(
-    'SELECT * FROM sets WHERE session_id = ? ORDER BY set_number'
-  ).bind(session.id).all();
-
-  return ok({ ...session, sets: insertedSets }, 201);
+  return handleGetSession(created.results[0].id, env, 201);
 }
 
 async function handleUpdateSession(id, request, env) {
@@ -165,94 +131,58 @@ async function handleUpdateSession(id, request, env) {
   const existing = await env.DB.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first();
   if (!existing) return err('not found', 404);
 
-  await env.DB.prepare(
-    'UPDATE sessions SET event_name=?, event_date=?, notes=?, mode=? WHERE id=?'
-  ).bind(
-    eventName?.trim() ?? existing.event_name,
-    eventDate ?? existing.event_date,
-    notes ?? existing.notes,
-    mode ?? existing.mode,
-    id
-  ).run();
+  const statements = [
+    env.DB.prepare(
+      'UPDATE sessions SET event_name=?, event_date=?, notes=?, mode=? WHERE id=?'
+    ).bind(
+      eventName?.trim() ?? existing.event_name,
+      eventDate ?? existing.event_date,
+      notes ?? existing.notes,
+      mode ?? existing.mode,
+      id
+    ),
+  ];
 
   // Replace-the-lot approach for sets - easier than diffing which ones
   // changed, and we're never dealing with more than a handful per session.
   if (sets) {
-    await env.DB.prepare('DELETE FROM sets WHERE session_id = ?').bind(id).run();
-    if (sets.length) {
-      const setStmts = sets.map((s, i) =>
-        env.DB.prepare(
-          `INSERT INTO sets (session_id, set_number, kills, errors,
-            continued_plus, continued_minus,
-            block_kills, block_plus, block_minus, block_errors,
-            dig_plus, digs, dig_errors,
-            pass_4, pass_3, pass_2, pass_1, pass_0)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-        ).bind(
-          id, i + 1,
-          s.kills || 0, s.errors || 0,
-          s.continuedPlus || 0, s.continuedMinus || 0,
-          s.blockKills || 0, s.blockPlus || 0, s.blockMinus || 0, s.blockErrors || 0,
-          s.digPlus || 0, s.digs || 0, s.digErrors || 0,
-          s.pass4 || 0, s.pass3 || 0, s.pass2 || 0, s.pass1 || 0, s.pass0 || 0
-        )
-      );
-      await env.DB.batch(setStmts);
-    }
+    statements.push(
+      env.DB.prepare('DELETE FROM sets WHERE session_id = ?').bind(id),
+      ...insertSets(env, id, sets)
+    );
   }
 
-  const updated = await env.DB.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first();
-  const { results: updatedSets } = await env.DB.prepare(
-    'SELECT * FROM sets WHERE session_id = ? ORDER BY set_number'
-  ).bind(id).all();
-
-  return ok({ ...updated, sets: updatedSets });
+  await env.DB.batch(statements);
+  return handleGetSession(id, env);
 }
 
 async function handleDeleteSession(id, env) {
-  const existing = await env.DB.prepare('SELECT id FROM sessions WHERE id = ?').bind(id).first();
-  if (!existing) return err('not found', 404);
-
   // ON DELETE CASCADE on the FK clears the sets automatically.
-  await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(id).run();
-  return new Response(null, { status: 204 });
+  const deleted = await env.DB.prepare('DELETE FROM sessions WHERE id = ? RETURNING id').bind(id).first();
+  return deleted ? new Response(null, { status: 204 }) : err('not found', 404);
 }
 
-export async function onRequest(context) {
-  const { request, env, params } = context;
-
+export async function onRequest({ request, env, params }) {
   if (!checkAuth(request, env)) return err('Unauthorized', 401);
 
-  const route = params.route || [];
-  const method = request.method;
+  const [resource, rawId] = params.route || [];
+  const id = parseInt(rawId);
+  if (rawId && isNaN(id)) return err('invalid id', 400);
 
   try {
-    if (route[0] === 'users') {
-      if (!route[1]) {
-        if (method === 'GET')  return handleGetUsers(env);
-        if (method === 'POST') return handleCreateUser(request, env);
-      } else {
-        const id = parseInt(route[1]);
-        if (isNaN(id)) return err('invalid id', 400);
-        if (method === 'PUT') return handleUpdateUser(id, request, env);
-      }
+    switch (`${request.method} ${resource}${rawId ? '/:id' : ''}`) {
+      case 'GET users':           return await handleGetUsers(env);
+      case 'POST users':          return await handleCreateUser(request, env);
+      case 'PUT users/:id':       return await handleUpdateUser(id, request, env);
+      case 'GET sessions':        return await handleGetSessions(request, env);
+      case 'POST sessions':       return await handleCreateSession(request, env);
+      case 'GET sessions/:id':    return await handleGetSession(id, env);
+      case 'PUT sessions/:id':    return await handleUpdateSession(id, request, env);
+      case 'DELETE sessions/:id': return await handleDeleteSession(id, env);
+      default:                    return err('not found', 404);
     }
-
-    if (route[0] === 'sessions') {
-      if (!route[1]) {
-        if (method === 'GET')  return handleGetSessions(request, env);
-        if (method === 'POST') return handleCreateSession(request, env);
-      } else {
-        const id = parseInt(route[1]);
-        if (isNaN(id)) return err('invalid id', 400);
-        if (method === 'GET')    return handleGetSession(id, env);
-        if (method === 'PUT')    return handleUpdateSession(id, request, env);
-        if (method === 'DELETE') return handleDeleteSession(id, env);
-      }
-    }
-
-    return err('not found', 404);
   } catch (e) {
+    if (e.message?.includes('UNIQUE')) return err('a user with that name already exists', 409);
     console.error(e);
     return err('internal error', 500);
   }

@@ -19,6 +19,9 @@
   --danger:        #F87171;
   --white:         #FFFFFF;
   --nav-h:         56px;
+  --font-body:     'Archivo', sans-serif;
+  --font-display:  'Archivo', sans-serif;
+  --font-mono:     'IBM Plex Mono', monospace;
 }
 
 /* ── Reset ───────────────────────────────────────────────────────────────────*/
@@ -29,7 +32,8 @@ html, body { height: 100%; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-body);
+  font-stretch: 125%;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -95,7 +99,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .gate-logo {
-  font-size: 1.6rem;
+  font-size: 1.5rem;
   font-weight: 700;
   color: var(--accent);
   letter-spacing: -0.03em;
@@ -166,8 +170,11 @@ nav {
 }
 
 .nav-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: 1rem;
   color: var(--accent);
   letter-spacing: -0.02em;
   cursor: pointer;
@@ -462,16 +469,6 @@ nav {
   font-weight: 600;
 }
 
-.btn-accent-sm {
-  background: var(--accent);
-  color: var(--white);
-  border: none;
-  border-radius: 8px;
-  padding: 9px 20px;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
 .btn-ghost-link {
   background: none;
   border: none;
@@ -493,8 +490,6 @@ nav {
   font-size: 0.9rem;
 }
 
-.input-error { border-color: var(--danger) !important; }
-.error-msg { color: var(--danger); font-size: 0.75rem; margin-top: 4px; padding-left: 4px; }
 
 /* ── Mode badges ─────────────────────────────────────────────────────────────*/
 .mode-badge {
@@ -520,7 +515,8 @@ nav {
 }
 
 .page-heading {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
+  line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -545,7 +541,8 @@ nav {
 }
 
 .summary-card-value {
-  font-size: 2rem;
+  font-size: 1.9rem;
+  line-height: 1.1;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
@@ -587,11 +584,6 @@ nav {
   border-color: #60A5FA;
   color: #60A5FA;
   background: rgba(96, 165, 250, 0.1);
-}
-
-.chart-toggle.on-muted {
-  border-color: var(--text-dis);
-  color: var(--text-sec);
 }
 
 .chart-wrap { height: 320px; position: relative; }
@@ -639,30 +631,6 @@ nav {
   font-variant-numeric: tabular-nums;
 }
 
-/* Two charts side-by-side on desktop, single column on tablet/mobile. */
-.charts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-@media (max-width: 900px) {
-  .charts-grid { grid-template-columns: 1fr; }
-}
-
-.chart-empty {
-  height: 280px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-raised);
-  border-radius: 8px;
-  gap: 12px;
-  color: var(--text-dis);
-  font-size: 0.875rem;
-}
-
 /* Recent sessions list */
 .recent-header {
   display: flex;
@@ -704,7 +672,8 @@ nav {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.recent-date  { font-size: 0.75rem; color: var(--text-sec); }
+.recent-date  { font-size: 0.75rem; color: var(--text-sec); display: flex; align-items: center; gap: 8px; }
+.recent-pips  { display: flex; gap: 3px; }
 
 .recent-right {
   display: flex;
@@ -717,7 +686,7 @@ nav {
   font-size: 1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-width: 56px;
+  min-width: 72px;
   text-align: right;
 }
 
@@ -757,6 +726,9 @@ nav {
 .tab-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: 1; }
 
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -890,7 +862,7 @@ nav {
   background: none;
   border: none;
   color: var(--text);
-  font-size: 2rem;
+  font-size: 1.9rem;
   font-weight: 700;
   text-align: center;
   width: 100%;
@@ -899,7 +871,7 @@ nav {
 }
 
 .stat-value-display {
-  font-size: 2rem;
+  font-size: 1.9rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   padding: 4px 0;
@@ -924,6 +896,15 @@ nav {
   border: none;
   border-top: 1px solid var(--border);
   margin: 16px 0;
+}
+
+.draft-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+  color: var(--text-sec);
 }
 
 .game-total-note {
@@ -967,7 +948,7 @@ nav {
 }
 
 .preview-value {
-  font-size: 1.6rem;
+  font-size: 1.55rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -987,6 +968,9 @@ nav {
 }
 
 .film-large-section-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1011,6 +995,7 @@ nav {
 }
 
 .film-tap-btn {
+  position: relative;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1059,7 +1044,7 @@ nav {
 }
 
 .film-tap-count {
-  font-size: 2.2rem;
+  font-size: 2.1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -1344,42 +1329,6 @@ nav {
 
 .color-custom-row { display: flex; align-items: center; gap: 8px; }
 .color-custom-input { width: 34px; height: 34px; border-radius: 6px; border: none; cursor: pointer; background: none; padding: 0; }
-
-/* Toggle */
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.toggle-label { font-size: 0.875rem; color: var(--text); }
-
-.toggle-switch {
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
-  border: none;
-  cursor: pointer;
-  position: relative;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.toggle-switch::after {
-  content: '';
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--white);
-  top: 3px;
-  left: 3px;
-  transition: transform 0.2s;
-}
-
-.toggle-switch.on { background: var(--accent); }
-.toggle-switch.off { background: var(--border); }
-.toggle-switch.on::after { transform: translateX(18px); }
 
 /* Segment control - used by the Standard/Detail toggle on the entry form. */
 .segment-control { display: flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 3px; gap: 2px; }
@@ -1676,9 +1625,114 @@ nav {
   padding: 80px 24px;
 }
 
-.empty-icon { font-size: 3rem; margin-bottom: 16px; opacity: 0.4; }
+.empty-icon { display: flex; justify-content: center; margin-bottom: 16px; }
 .empty-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 8px; }
 .empty-sub   { font-size: 0.875rem; color: var(--text-sec); margin-bottom: 20px; }
+
+.nav-logo, .gate-logo, .page-heading, .summary-card-value, .accordion-summary,
+.recent-eff, .film-tap-count, .preview-value, .stat-input, .stat-value-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.nav-logo, .gate-logo, .page-heading {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.summary-card-label, .summary-card-sub, .accordion-label, .recent-title, .recent-date,
+.film-large-section-label, .film-tap-btn, .preview-label, .section-label,
+.detail-toggle-label, .stat-label, .settings-section-title, .trend-sub, .film-last {
+  font-family: var(--font-mono);
+  font-stretch: normal;
+}
+
+.sprite { display: block; flex-shrink: 0; }
+
+.gate-mascot { display: flex; justify-content: center; min-height: 72px; }
+
+.accordion-icon {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.trend-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 16px;
+}
+
+.trend-tail {
+  width: 8px;
+  height: 12px;
+  flex-shrink: 0;
+  background: var(--surface-raised);
+  clip-path: polygon(4px 0, 8px 0, 8px 12px, 4px 12px, 4px 8px, 0 8px, 0 4px, 4px 4px);
+}
+
+.trend-bubble {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-raised);
+  padding: 14px 16px;
+  clip-path: polygon(
+    0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+    calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+    100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+    8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px)
+  );
+}
+
+.trend-title { font-size: 0.95rem; font-weight: 600; line-height: 1.35; margin-bottom: 6px; }
+.trend-sub   { font-size: 0.8rem; color: var(--text-sec); font-variant-numeric: tabular-nums; }
+
+.film-last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--text-sec);
+}
+
+.film-burst-plus {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  pointer-events: none;
+  animation: burst-rise 0.7s ease-out forwards;
+}
+
+.film-burst-spark {
+  position: absolute;
+  pointer-events: none;
+  animation: burst-pop 0.5s ease-out forwards;
+}
+
+@keyframes burst-rise {
+  0%   { opacity: 0; transform: translateY(4px); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes burst-pop {
+  0%   { opacity: 0; transform: scale(0.4); }
+  30%  { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film-burst-plus, .film-burst-spark { display: none; }
+}
 
 /* ── Phones ──────────────────────────────────────────────────────────────────*
  * Everything phone-specific lives here, at the bottom of the file and after
@@ -1741,8 +1795,10 @@ nav {
   /* ── Page chrome ─────────────────────────────────────────────────────── */
   .page        { padding: 20px 16px 64px; gap: 20px; }
   .page-narrow { padding: 20px 16px 64px; }
-  .page-heading, .session-event-name { font-size: 1.25rem; }
+  .page-heading { font-size: 1.2rem; }
+  .session-event-name { font-size: 1.25rem; }
   .card    { padding: 18px 16px; }
+  .summary-card-value { font-size: 1.55rem; }
   .card-sm { padding: 16px; }
   .empty-state { padding: 48px 16px; }
 
@@ -1782,11 +1838,11 @@ nav {
 
   .detail-toggle-row { gap: 10px; }
   .film-tap-btn  { padding: 16px 8px; }
-  .film-tap-count { font-size: 1.9rem; }
+  .film-tap-count { font-size: 1.85rem; }
 
   .preview-card  { padding: 14px 12px; gap: 12px; }
   .preview-metric { flex: 1 1 40%; }   /* 2x2 rather than 4 cramped columns */
-  .preview-value { font-size: 1.35rem; }
+  .preview-value { font-size: 1.3rem; }
   .preview-divider { display: none; }
 
   /* ── Tables ─────────────────────────────────────────────────────────────
@@ -1841,8 +1897,8 @@ nav {
   .stat-card { padding: 12px 10px; }
   .stat-btns { gap: 12px; }
   .step-btn  { width: 40px; height: 40px; font-size: 1.15rem; }
-  .stat-input { font-size: 1.7rem; }
+  .stat-input { font-size: 1.6rem; }
 
   .film-tap-btn { padding: 14px 6px; font-size: 0.7rem; }
-  .film-tap-count { font-size: 1.7rem; }
+  .film-tap-count { font-size: 1.65rem; }
 }

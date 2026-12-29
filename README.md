@@ -95,7 +95,7 @@ Per-set breakdown table showing all the stats that were tracked for the session'
 
 Inline notes editing - click "Edit Notes" to get a textarea in the same card, save or cancel without leaving the page. Edit Session navigates back to the entry form pre-populated with all the session data, sets included. Delete has a two-step confirmation (click Delete, then confirm Yes) so you don't accidentally wipe something.
 
-  - Note: might be worth looking into backing up data entered progressively so all information isn't lost accidentally
+  - Unsaved entries are kept on the device as you go, so leaving the page or closing the tab doesn't lose them. Opening the form again restores the entry, with a Discard button to start clean.
 
 ---
 
@@ -193,7 +193,7 @@ All routes require the `X-App-Password` header matching the `APP_PASSWORD` secre
 
 Valid modes: `"offence"`, `"offence_blocking"`, `"full_game"`.
 
-`PUT /api/sessions/:id` accepts the same shape. It updates the session row and deletes/re-inserts all sets - simpler than diffing which sets changed.
+`PUT /api/sessions/:id` accepts the same shape. It updates the session row and deletes/re-inserts all sets in one batch, so a failed save leaves the old sets alone - simpler than diffing which sets changed.
 
 ---
 

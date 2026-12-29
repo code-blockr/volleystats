@@ -5,7 +5,7 @@
 // Review taps would blow away whatever's mid-typing in the text inputs.
 
 import * as api from './data.js';
-
+import { mascot, categoryIcon, pip, sparkle } from './sprites.js';
 
 const MODES = [
   { id: 'offence',           label: 'Offence' },
@@ -15,7 +15,7 @@ const MODES = [
 
 // Stat definitions per mode. The UI iterates these to build the grids and
 // Film Review buttons, so adding a stat means adding it here (plus an entry
-// in emptySet, normalizeSetKeys, the schema, and the API insert/update).
+// in emptySet, the schema, and SET_COLUMNS in the API).
 // Each entry: { key, label, tapKey?, getCount?, setCount? }
 // tapKey:   field to increment on Film Review tap (default = key)
 // getCount: fn(currentSet) => number (default = currentSet[key] || 0)
@@ -141,37 +141,35 @@ const MODE_LABELS = Object.fromEntries(MODES.map(m => [m.id, m.label]));
 // methodology, I just ported it to JavaScript.
 // THIS IS HER EXPLICIT CREDIT.
 
-function calcStats(kills, errors, continued, blockKills = 0) {
-  const attempts = kills + errors + continued;
-  if (!attempts && !blockKills) return { killPct: 0, errorPct: 0, efficiency: 0, attempts: 0 };
+function attackStats(t) {
+  const attempts = t.kills + t.errors + t.continuedPlus + t.continuedMinus;
   return {
-    killPct:    attempts ? kills / attempts : 0,
-    errorPct:   attempts ? errors / attempts : 0,
+    attempts,
     // block kills bump efficiency but they aren't attack attempts, so they
     // only show up in the numerator
-    efficiency: attempts ? (kills + blockKills - errors) / attempts : 0,
-    attempts,
+    efficiency: attempts ? (t.kills + t.blockKills - t.errors) / attempts : null,
   };
 }
 
 // Good pass % = (4-passes + 3-passes) / total. Both grades give the setter
 // real options, so lumping them together as "good passes" is more useful than
 // tracking 4s alone. 50%+ is a reasonable benchmark.
-function calcPassPct(s) {
-  const total = (s.pass_4||0) + (s.pass_3||0) + (s.pass_2||0) + (s.pass_1||0) + (s.pass_0||0);
-  if (!total) return null;
-  return ((s.pass_4||0) + (s.pass_3||0)) / total;
+function calcPassPct(t) {
+  const total = t.pass4 + t.pass3 + t.pass2 + t.pass1 + t.pass0;
+  return total ? (t.pass4 + t.pass3) / total : null;
+}
+
+function bandColor(value, green, amber) {
+  if (value === null) return 'var(--text-sec)';
+  if (value >= green) return 'var(--success)';
+  if (value >= amber) return 'var(--warning)';
+  return 'var(--danger)';
 }
 
 // CSS colour token for ATTACK efficiency - green ≥30%, yellow ≥15%, red below.
 // These are hitting-percentage benchmarks: .300 is strong, .150 is the floor of
 // functional. Only use this for attack. See touchEffColor for the others.
-function effColor(eff) {
-  if (eff === null || eff === undefined || isNaN(eff)) return 'var(--text-sec)';
-  if (eff >= 0.300) return 'var(--success)';
-  if (eff >= 0.150) return 'var(--warning)';
-  return 'var(--danger)';
-}
+const effColor = eff => bandColor(eff, 0.300, 0.150);
 
 // Block and dig efficiency need their own scale. They used to share effColor,
 // which quietly measured them against a hitting-percentage benchmark they have
@@ -193,12 +191,7 @@ function effColor(eff) {
 // Attack has no such identity - continued balls are attempts that score nothing
 // and block kills score without being attempts - which is exactly why it can't
 // share a scale with these two.
-function touchEffColor(eff) {
-  if (eff === null || eff === undefined || isNaN(eff)) return 'var(--text-sec)';
-  if (eff >= 0.600) return 'var(--success)';
-  if (eff >= 0.400) return 'var(--warning)';
-  return 'var(--danger)';
-}
+const touchEffColor = eff => bandColor(eff, 0.600, 0.400);
 
 // effColor's tokens work anywhere the browser does the painting, but Chart.js
 // draws to a canvas and can't resolve var(--x) - it silently falls back to
@@ -210,37 +203,20 @@ function resolveColor(token) {
   return getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || token;
 }
 
+function pct(share) {
+  return share === null ? '-' : (share * 100).toFixed(1) + '%';
+}
+
 function pctStr(val, total) {
-  if (!total) return '-';
-  return (val / total * 100).toFixed(1) + '%';
-}
-
-function effStr(kills, errors, total, blockKills = 0) {
-  if (!total) return '-';
-  return ((kills + blockKills - errors) / total * 100).toFixed(1) + '%';
-}
-
-function effNum(kills, errors, total, blockKills = 0) {
-  if (!total) return null;
-  return (kills + blockKills - errors) / total;
+  return pct(total ? val / total : null);
 }
 
 // Good pass % - 50%+ is the benchmark, same scale the README describes.
-function passPctColor(p) {
-  if (p === null || p === undefined || isNaN(p)) return 'var(--text-sec)';
-  if (p >= 0.50) return 'var(--success)';
-  if (p >= 0.35) return 'var(--warning)';
-  return 'var(--danger)';
-}
+const passPctColor = share => bandColor(share, 0.50, 0.35);
 
 // Passer rating sits on a 0-4 scale, so it needs its own thresholds rather
 // than the 0-1 ones effColor uses.
-function ratingColor(r) {
-  if (r === null || r === undefined || isNaN(r)) return 'var(--text-sec)';
-  if (r >= 2.5) return 'var(--success)';
-  if (r >= 2.2) return 'var(--warning)';
-  return 'var(--danger)';
-}
+const ratingColor = rating => bandColor(rating, 2.5, 2.2);
 
 //  ██╗  ██╗███████╗██╗     ██████╗
 //  ██║  ██║██╔════╝██║     ██╔══██╗
@@ -670,6 +646,10 @@ const state = {
 // avoid leaking canvas contexts when leaving the dashboard.
 let chartInstances = [];
 
+function setHasData(set) {
+  return Object.values(set || {}).some(v => typeof v === 'number' && v > 0);
+}
+
 function emptySet() {
   return {
     kills: 0, errors: 0, continuedPlus: 0, continuedMinus: 0,
@@ -685,149 +665,58 @@ function sumSets(sets) {
   return total;
 }
 
+function modeSets({ mode, sets }) {
+  const keys = getStatGroups(mode).flatMap(group => group.stats.map(stat => stat.key));
+  return sets.map(set => ({ ...emptySet(), ...Object.fromEntries(keys.map(key => [key, set[key]])) }));
+}
+
+const sessionTotals = session => sumSets(modeSets(session));
+
+function sessionEff(session) {
+  return attackStats(sessionTotals(session)).efficiency;
+}
+
+function today() {
+  const now = new Date();
+  return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function entryContent({ eventName, eventDate, notes, mode, sets }) {
+  return JSON.stringify([eventName, eventDate, notes, mode, sets]);
+}
+
 // Fresh entry-form state. Pass an existing session to pre-populate for editing.
 function freshEntryState(editing = null) {
-  return {
+  const es = {
     eventName:  editing?.event_name  || '',
-    eventDate:  editing?.event_date  || new Date().toISOString().slice(0, 10),
+    eventDate:  editing?.event_date  || today(),
     notes:      editing?.notes       || '',
     mode:       editing?.mode        || 'offence',
     sets:       editing?.sets?.length
-      ? editing.sets.map(s => ({ ...emptySet(), ...normalizeSetKeys(s) }))
+      ? editing.sets.map(s => sumSets([s]))
       : [emptySet()],
     activeTab:  0,               // 0 = Game Total, 1+ = Set N
     entryMode:  settings.entryMode,
     detailMode: settings.detailMode,  // false = Standard (condensed), true = Detail (full breakdown)
     tapHistory: [],              // for undo in Film Review
-    errors:     {},              // field-level validation errors
   };
+  return { ...es, clean: entryContent(es) };
 }
 
-// D1 gives back snake_case, the frontend wants camelCase - this just flips
-// the keys. The `|| s.xxxCamel` fallbacks let us pass an already-camel object
-// straight through (handy when editing in-memory before save).
-// The longer fallback chains (e.g. `|| s.continued || 0`) are backward
-// compatibility for old session rows written before the schema rename. Any
-// session logged before the rename will have zeros in the new columns but
-// non-zero in the old ones - the fallback picks those up so old data still
-// reads correctly without a migration.
-function normalizeSetKeys(s) {
-  return {
-    kills:         s.kills           || 0,
-    errors:        s.errors          || 0,
-    continuedPlus:  s.continued_plus  || s.continuedPlus  || s.continued || 0,
-    continuedMinus: s.continued_minus || s.continuedMinus || 0,
-    blockKills:    s.block_kills     || s.blockKills     || 0,
-    blockPlus:     s.block_plus      || s.blockPlus      || s.block_positive || s.blockPositive || 0,
-    blockMinus:    s.block_minus     || s.blockMinus     || 0,
-    blockErrors:   s.block_errors    || s.blockErrors    || 0,
-    digPlus:       s.dig_plus        || s.digPlus        || s.dig_perfect || s.digPerfect || 0,
-    digs:          s.digs            || 0,
-    digErrors:     s.dig_errors      || s.digErrors      || 0,
-    pass4:         s.pass_4          || s.pass4          || s.pass_perfect  || s.passPerfect  || 0,
-    pass3:         s.pass_3          || s.pass3          || s.pass_positive || s.passPositive || 0,
-    pass2:         s.pass_2          || s.pass2          || 0,
-    pass1:         s.pass_1          || s.pass1          || 0,
-    pass0:         s.pass_0          || s.pass0          || s.pass_error    || s.passError    || 0,
-  };
+async function loadEntryState() {
+  const session = state.page === 'edit' ? await api.getSession(state.sessionId) : null;
+  const draftKey = `vs_draft_${state.currentUser.id}_${session?.id ?? 'new'}`;
+  const fresh = { ...freshEntryState(session), draftKey };
+  const draft = JSON.parse(localStorage.getItem(draftKey));
+
+  // An edit draft only restores if the saved session hasn't changed since.
+  if (!draft || (session && draft.clean !== fresh.clean)) return fresh;
+  return { ...fresh, ...draft, restored: true };
 }
 
-// Roll up a session's sets into the four numbers we need for every dashboard
-// card, chart point, and history row. Same loop was getting copy-pasted four
-// times - pulled it out into one place.
-function sessionTotals(s) {
-  let k = 0, e = 0, cp = 0, cm = 0, bk = 0;
-  (s.sets || []).forEach(set => {
-    k  += set.kills           || 0;
-    e  += set.errors          || 0;
-    cp += set.continued_plus  || set.continuedPlus  || 0;
-    cm += set.continued_minus || set.continuedMinus || 0;
-    bk += set.block_kills     || set.blockKills     || 0;
-  });
-  const c = cp + cm;
-  return { k, e, c, bk, att: k + e + c };
-}
-
-// Blocking, defence, and passing live in separate helpers from sessionTotals
-// because they're mode-specific - sessionTotals is called everywhere regardless
-// of mode, so mixing them in would add noise. These are only called when we
-// know we're working with the right session type.
-function sessionBlockingTotals(s) {
-  let bk = 0, bp = 0, bm = 0, be = 0;
-  (s.sets || []).forEach(set => {
-    bk += set.block_kills  || set.blockKills  || 0;
-    bp += set.block_plus   || set.blockPlus   || set.block_positive || 0;
-    bm += set.block_minus  || set.blockMinus  || 0;
-    be += set.block_errors || set.blockErrors || 0;
-  });
-  return { bk, bp, bm, be, total: bk + bp + bm + be };
-}
-
-function sessionDefenceTotals(s) {
-  let dp = 0, d = 0, de = 0;
-  (s.sets || []).forEach(set => {
-    dp += set.dig_plus   || set.digPlus   || 0;
-    d  += set.digs                        || 0;
-    de += set.dig_errors || set.digErrors || 0;
-  });
-  return { dp, d, de, total: dp + d + de };
-}
-
-function sessionPassingTotals(s) {
-  let p4 = 0, p3 = 0, p2 = 0, p1 = 0, p0 = 0;
-  (s.sets || []).forEach(set => {
-    p4 += set.pass_4 || set.pass4 || 0;
-    p3 += set.pass_3 || set.pass3 || 0;
-    p2 += set.pass_2 || set.pass2 || 0;
-    p1 += set.pass_1 || set.pass1 || 0;
-    p0 += set.pass_0 || set.pass0 || 0;
-  });
-  return { p4, p3, p2, p1, p0, total: p4 + p3 + p2 + p1 + p0 };
-}
-
-// Same three totals summed across a list of sessions, for the dashboard's
-// all-time view. Each one folds the per-session helper above.
-// Like sessionTotals but keeps the continue +/- split, which the attack
-// breakdown doughnut needs. Same legacy-column fallbacks as everything else.
-function sessionAttackTotals(s) {
-  let k = 0, e = 0, cp = 0, cm = 0, bk = 0;
-  (s.sets || []).forEach(set => {
-    k  += set.kills           || 0;
-    e  += set.errors          || 0;
-    cp += set.continued_plus  || set.continuedPlus  || 0;
-    cm += set.continued_minus || set.continuedMinus || 0;
-    bk += set.block_kills     || set.blockKills     || 0;
-  });
-  return { k, e, cp, cm, bk, att: k + e + cp + cm };
-}
-
-function aggregateAttack(sessions) {
-  return sessions.reduce((a, s) => {
-    const t = sessionAttackTotals(s);
-    return { k: a.k + t.k, e: a.e + t.e, cp: a.cp + t.cp, cm: a.cm + t.cm,
-             bk: a.bk + t.bk, att: a.att + t.att };
-  }, { k: 0, e: 0, cp: 0, cm: 0, bk: 0, att: 0 });
-}
-
-function aggregateBlocking(sessions) {
-  return sessions.reduce((a, s) => {
-    const t = sessionBlockingTotals(s);
-    return { bk: a.bk + t.bk, bp: a.bp + t.bp, bm: a.bm + t.bm, be: a.be + t.be, total: a.total + t.total };
-  }, { bk: 0, bp: 0, bm: 0, be: 0, total: 0 });
-}
-
-function aggregateDefence(sessions) {
-  return sessions.reduce((a, s) => {
-    const t = sessionDefenceTotals(s);
-    return { dp: a.dp + t.dp, d: a.d + t.d, de: a.de + t.de, total: a.total + t.total };
-  }, { dp: 0, d: 0, de: 0, total: 0 });
-}
-
-function aggregatePassing(sessions) {
-  return sessions.reduce((a, s) => {
-    const t = sessionPassingTotals(s);
-    return { p4: a.p4 + t.p4, p3: a.p3 + t.p3, p2: a.p2 + t.p2, p1: a.p1 + t.p1, p0: a.p0 + t.p0, total: a.total + t.total };
-  }, { p4: 0, p3: 0, p2: 0, p1: 0, p0: 0, total: 0 });
+function saveDraft(es) {
+  if (entryContent(es) === es.clean) localStorage.removeItem(es.draftKey);
+  else localStorage.setItem(es.draftKey, JSON.stringify(es));
 }
 
 //  ── Derived metrics for the three secondary disciplines ──────────────────────
@@ -860,10 +749,7 @@ const COMP_RAMP = {
 // use of the form: part-to-whole, read at a glance, never more than 5 segments.
 // Values live in the legend rather than on the slices - a number on every
 // segment is noise, and thin slices have nowhere to put one.
-function renderCompositionCard(title, segments) {
-  const total = segments.reduce((a, s) => a + s.value, 0);
-  if (!total) return null;
-
+function renderCompositionCard(title, { segments, total }) {
   const card = document.createElement('div');
   card.className = 'card comp-card';
 
@@ -906,9 +792,8 @@ function renderCompositionCard(title, segments) {
   layout.appendChild(legend);
   card.appendChild(layout);
 
-  let myChart = null;
   deferChartBuild(() => {
-    myChart = new Chart(canvas, {
+    chartInstances.push(new Chart(canvas, {
       type: 'doughnut',
       data: {
         labels: segments.map(s => s.label),
@@ -941,96 +826,170 @@ function renderCompositionCard(title, segments) {
           },
         },
       },
-    });
-    chartInstances.push(myChart);
+    }));
   });
 
   return card;
 }
 
 function attackMetrics(t) {
-  const eff  = t.att ? (t.k + t.bk - t.e) / t.att : null;
-  const cont = t.cp + t.cm;
+  const { attempts, efficiency } = attackStats(t);
   return {
-    headline: eff === null ? '-' : (eff * 100).toFixed(1) + '%',
-    headlineColor: effColor(eff),
+    total: attempts,
+    headline: pct(efficiency),
+    headlineColor: effColor(efficiency),
     rows: [
-      { label: 'Efficiency %', value: eff === null ? '-' : (eff * 100).toFixed(1) + '%', color: effColor(eff), help: 'efficiency' },
-      { label: 'Kill %',       value: pctStr(t.k, t.att), help: 'killPct' },
-      { label: 'Error %',      value: pctStr(t.e, t.att), color: 'var(--danger)', help: 'errorPct' },
-      { label: 'Continue %',   value: pctStr(cont, t.att), help: 'attempts' },
-      { label: 'Attempts',     value: t.att ? String(t.att) : '-', help: 'attempts' },
+      { label: 'Efficiency %', value: pct(efficiency), color: effColor(efficiency), help: 'efficiency' },
+      { label: 'Kill %',       value: pctStr(t.kills, attempts), help: 'killPct' },
+      { label: 'Error %',      value: pctStr(t.errors, attempts), color: 'var(--danger)', help: 'errorPct' },
+      { label: 'Continue %',   value: pctStr(t.continuedPlus + t.continuedMinus, attempts), help: 'attempts' },
+      { label: 'Attempts',     value: attempts, help: 'attempts' },
     ],
     segments: [
-      { label: 'Kill',       value: t.k,  color: COMP_RAMP.best },
-      { label: 'Continue +', value: t.cp, color: COMP_RAMP.good },
-      { label: 'Continue −', value: t.cm, color: COMP_RAMP.poor },
-      { label: 'Error',      value: t.e,  color: COMP_RAMP.worst },
+      { label: 'Kill',       value: t.kills,          color: COMP_RAMP.best },
+      { label: 'Continue +', value: t.continuedPlus,  color: COMP_RAMP.good },
+      { label: 'Continue −', value: t.continuedMinus, color: COMP_RAMP.poor },
+      { label: 'Error',      value: t.errors,         color: COMP_RAMP.worst },
     ],
   };
 }
 
 function blockingMetrics(t) {
-  const eff = t.total ? (t.bk + t.bp - t.bm - t.be) / t.total : null;
+  const total = t.blockKills + t.blockPlus + t.blockMinus + t.blockErrors;
+  const eff = total ? (t.blockKills + t.blockPlus - t.blockMinus - t.blockErrors) / total : null;
   return {
-    headline: eff === null ? '-' : (eff * 100).toFixed(1) + '%',
+    total,
+    headline: pct(eff),
     headlineColor: touchEffColor(eff),
     rows: [
-      { label: 'Block efficiency', value: eff === null ? '-' : (eff * 100).toFixed(1) + '%', color: touchEffColor(eff), help: 'blockEff' },
-      { label: 'Block kill %',     value: pctStr(t.bk, t.total), help: 'blockKillPct' },
-      { label: 'Block error %',    value: pctStr(t.be, t.total), color: 'var(--danger)', help: 'blockErrPct' },
-      { label: 'Touches',          value: t.total ? String(t.total) : '-', help: 'blockTouches' },
+      { label: 'Block efficiency', value: pct(eff), color: touchEffColor(eff), help: 'blockEff' },
+      { label: 'Block kill %',     value: pctStr(t.blockKills, total), help: 'blockKillPct' },
+      { label: 'Block error %',    value: pctStr(t.blockErrors, total), color: 'var(--danger)', help: 'blockErrPct' },
+      { label: 'Touches',          value: total, help: 'blockTouches' },
     ],
     segments: [
-      { label: 'Block kill',  value: t.bk, color: COMP_RAMP.best },
-      { label: 'Block +',     value: t.bp, color: COMP_RAMP.good },
-      { label: 'Block −',     value: t.bm, color: COMP_RAMP.poor },
-      { label: 'Block error', value: t.be, color: COMP_RAMP.worst },
+      { label: 'Block kill',  value: t.blockKills,  color: COMP_RAMP.best },
+      { label: 'Block +',     value: t.blockPlus,   color: COMP_RAMP.good },
+      { label: 'Block −',     value: t.blockMinus,  color: COMP_RAMP.poor },
+      { label: 'Block error', value: t.blockErrors, color: COMP_RAMP.worst },
     ],
   };
 }
 
 function diggingMetrics(t) {
-  const eff = t.total ? (t.dp + t.d - t.de) / t.total : null;
+  const total = t.digPlus + t.digs + t.digErrors;
+  const eff = total ? (t.digPlus + t.digs - t.digErrors) / total : null;
   return {
-    headline: eff === null ? '-' : (eff * 100).toFixed(1) + '%',
+    total,
+    headline: pct(eff),
     headlineColor: touchEffColor(eff),
     rows: [
-      { label: 'Dig efficiency', value: eff === null ? '-' : (eff * 100).toFixed(1) + '%', color: touchEffColor(eff), help: 'digEff' },
-      { label: 'Perfect dig %',  value: pctStr(t.dp, t.total), help: 'digPerfectPct' },
-      { label: 'Dig error %',    value: pctStr(t.de, t.total), color: 'var(--danger)', help: 'digErrPct' },
-      { label: 'Attempts',       value: t.total ? String(t.total) : '-', help: 'digAttempts' },
+      { label: 'Dig efficiency', value: pct(eff), color: touchEffColor(eff), help: 'digEff' },
+      { label: 'Perfect dig %',  value: pctStr(t.digPlus, total), help: 'digPerfectPct' },
+      { label: 'Dig error %',    value: pctStr(t.digErrors, total), color: 'var(--danger)', help: 'digErrPct' },
+      { label: 'Attempts',       value: total, help: 'digAttempts' },
     ],
     segments: [
-      { label: 'Dig +',     value: t.dp, color: COMP_RAMP.good },
-      { label: 'Dig',       value: t.d,  color: COMP_RAMP.neutral },
-      { label: 'Dig error', value: t.de, color: COMP_RAMP.worst },
+      { label: 'Dig +',     value: t.digPlus,   color: COMP_RAMP.good },
+      { label: 'Dig',       value: t.digs,      color: COMP_RAMP.neutral },
+      { label: 'Dig error', value: t.digErrors, color: COMP_RAMP.worst },
     ],
   };
 }
 
 function passingMetrics(t) {
-  const good   = t.total ? (t.p4 + t.p3) / t.total : null;
+  const total = t.pass4 + t.pass3 + t.pass2 + t.pass1 + t.pass0;
+  const good = calcPassPct(t);
   // Standard 0-4 serve-receive rating. 0-passes contribute nothing but still
   // count in the denominator, which is what drags the average down.
-  const rating = t.total ? (4 * t.p4 + 3 * t.p3 + 2 * t.p2 + 1 * t.p1) / t.total : null;
+  const rating = total ? (4 * t.pass4 + 3 * t.pass3 + 2 * t.pass2 + t.pass1) / total : null;
+  const ratingText = rating === null ? '-' : rating.toFixed(2);
   return {
-    headline: rating === null ? '-' : rating.toFixed(2),
+    total,
+    headline: ratingText,
     headlineColor: ratingColor(rating),
     rows: [
-      { label: 'Good pass %',   value: good === null ? '-' : (good * 100).toFixed(1) + '%', color: passPctColor(good), help: 'goodPassPct' },
-      { label: 'Passer rating', value: rating === null ? '-' : rating.toFixed(2), color: ratingColor(rating), help: 'passerRating' },
-      { label: '0-pass %',      value: pctStr(t.p0, t.total), color: 'var(--danger)', help: 'passAces' },
-      { label: 'Passes',        value: t.total ? String(t.total) : '-', help: 'passAttempts' },
+      { label: 'Good pass %',   value: pct(good), color: passPctColor(good), help: 'goodPassPct' },
+      { label: 'Passer rating', value: ratingText, color: ratingColor(rating), help: 'passerRating' },
+      { label: '0-pass %',      value: pctStr(t.pass0, total), color: 'var(--danger)', help: 'passAces' },
+      { label: 'Passes',        value: total, help: 'passAttempts' },
     ],
     segments: [
-      { label: '4-Pass', value: t.p4, color: COMP_RAMP.best },
-      { label: '3-Pass', value: t.p3, color: COMP_RAMP.good },
-      { label: '2-Pass', value: t.p2, color: COMP_RAMP.neutral },
-      { label: '1-Pass', value: t.p1, color: COMP_RAMP.poor },
-      { label: '0-Pass', value: t.p0, color: COMP_RAMP.worst },
+      { label: '4-Pass', value: t.pass4, color: COMP_RAMP.best },
+      { label: '3-Pass', value: t.pass3, color: COMP_RAMP.good },
+      { label: '2-Pass', value: t.pass2, color: COMP_RAMP.neutral },
+      { label: '1-Pass', value: t.pass1, color: COMP_RAMP.poor },
+      { label: '0-Pass', value: t.pass0, color: COMP_RAMP.worst },
     ],
   };
+}
+
+const WIDE_DASH = { borderDash: [5, 4] };
+const THIN_DASH = { borderDash: [4, 3], pointRadius: 3, pointHoverRadius: 5 };
+
+const DISCIPLINES = [
+  {
+    key: 'attack', label: 'Attack', metrics: attackMetrics,
+    chartTitle: 'Attack Over Time', totalLabel: 'Attempts',
+    lines: [
+      { label: 'Efficiency',   count: t => t.kills + t.blockKills - t.errors, fill: 0.1, pointColor: effColor, style: { pointRadius: 5, pointHoverRadius: 7 } },
+      { label: 'Kill %',       count: t => t.kills,          color: '#60A5FA', style: WIDE_DASH },
+      { label: 'Error %',      count: t => t.errors,         color: '#F87171', style: WIDE_DASH },
+      { label: 'Cont Plus %',  count: t => t.continuedPlus,  color: '#6EE7B7', style: WIDE_DASH },
+      { label: 'Cont Minus %', count: t => t.continuedMinus, color: '#FBBF24', style: WIDE_DASH },
+    ],
+  },
+  {
+    key: 'blocking', label: 'Blocking', metrics: blockingMetrics,
+    chartTitle: 'Blocking Over Time',
+    lines: [
+      { label: 'Block Kill %',  count: t => t.blockKills,  color: '#34D399', fill: 0.08 },
+      { label: 'Block Plus %',  count: t => t.blockPlus,   color: '#6EE7B7', style: THIN_DASH },
+      { label: 'Block Error %', count: t => t.blockErrors, color: '#F87171', style: THIN_DASH },
+    ],
+  },
+  {
+    key: 'passing', label: 'Passing', metrics: passingMetrics,
+    chartTitle: 'Passing Over Time',
+    lines: [
+      { label: '4-Pass %', count: t => t.pass4, color: '#34D399', fill: 0.08 },
+      { label: '3-Pass %', count: t => t.pass3, color: '#6EE7B7' },
+      { label: '2-Pass %', count: t => t.pass2, color: '#8B90A8' },
+      { label: '1-Pass %', count: t => t.pass1, color: '#FBBF24' },
+      { label: '0-Pass %', count: t => t.pass0, color: '#F87171' },
+    ],
+  },
+  {
+    key: 'digging', label: 'Digging', metrics: diggingMetrics,
+    chartTitle: 'Defence Over Time',
+    lines: [
+      { label: 'Dig Plus %',  count: t => t.digPlus,   color: '#34D399', fill: 0.08 },
+      { label: 'Dig %',       count: t => t.digs,      color: '#8B90A8', style: THIN_DASH },
+      { label: 'Dig Error %', count: t => t.digErrors, color: '#F87171', style: THIN_DASH },
+    ],
+  },
+];
+
+function renderDisciplines(totals, { keyPrefix = '', sessions = [] } = {}) {
+  return DISCIPLINES
+    .map(discipline => ({ discipline, m: discipline.metrics(totals) }))
+    .filter(({ m }) => m.total)
+    .map(({ discipline, m }) => renderAccordion({
+      key: keyPrefix + discipline.key,
+      label: discipline.label,
+      summary: m.headline,
+      summaryColor: m.headlineColor,
+      build: () => {
+        const body = document.createElement('div');
+        body.append(
+          renderMetricRows(m.rows),
+          renderCompositionCard(`${discipline.label} Breakdown`, m)
+        );
+        const chart = renderTrendChart(discipline, sessions);
+        if (chart) body.append(chart);
+        return body;
+      },
+    }));
 }
 
 // Renders the { rows } from the metric builders above as a labelled list, each
@@ -1086,6 +1045,10 @@ function renderAccordion({ key, label, summary, summaryColor, build }) {
   if (summaryColor) sum.style.color = summaryColor;
 
   head.appendChild(caret);
+  const icon = document.createElement('span');
+  icon.className = 'accordion-icon';
+  icon.innerHTML = categoryIcon(label);
+  head.appendChild(icon);
   head.appendChild(lbl);
   head.appendChild(sum);
 
@@ -1122,23 +1085,17 @@ async function navigate(page, opts = {}) {
 
   state.page = page;
   if (opts.sessionId !== undefined) state.sessionId = opts.sessionId;
-
-  if (page === 'entry') {
-    state.entryState = freshEntryState();
-  } else if (page === 'edit') {
-    // Refetch even though the session is usually in state.sessions already -
-    // that cache can be a few seconds stale and edits should always show
-    // the current truth.
-    const s = await api.getSession(opts.sessionId).catch(() => null);
-    state.entryState = freshEntryState(s);
-    state.sessionId = opts.sessionId;
-  }
+  state.entryState = null;
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
   await render();
 }
 
+// If you switch pages while one is loading, only the newest gets drawn.
+let latestRender = 0;
+
 async function render() {
+  const thisRender = ++latestRender;
   renderNav();
 
   const main = document.getElementById('main');
@@ -1146,37 +1103,38 @@ async function render() {
 
   let el;
   try {
-    switch (state.page) {
-      case 'dashboard': el = await renderDashboard(); break;
-      case 'entry':
-      case 'edit':      el = renderEntry();            break;
-      case 'history':   el = await renderHistory();    break;
-      case 'session':   el = await renderSession();    break;
-      default:          el = await renderDashboard();
+    if (!state.currentUser) {
+      el = emptyStateEl(mascot('sleepy', 5), 'Welcome to VolleyStats', 'Add a user from the top-right to get started.');
+    } else if (state.page === 'entry' || state.page === 'edit') {
+      const es = state.entryState ?? await loadEntryState();
+      if (thisRender !== latestRender) return;
+      state.entryState = es;
+      el = renderEntry();
+    } else if (state.page === 'history') {
+      el = await renderHistory();
+    } else if (state.page === 'session') {
+      el = await renderSession();
+    } else {
+      el = await renderDashboard();
     }
   } catch (e) {
     if (e.message === 'UNAUTHORIZED') {
       showPasswordGate();
       return;
     }
-    el = errorPage(e.message);
+    el = emptyStateEl(mascot('oops', 5), 'Something went wrong', e.message || 'Unknown error');
   }
 
-  main.appendChild(el);
+  if (thisRender === latestRender) main.appendChild(el);
 }
 
-function errorPage(msg) {
-  const el = document.createElement('div');
-  el.className = 'empty-state';
-  el.innerHTML = `
-    <div class="empty-icon">⚠️</div>
-    <div class="empty-title">Something went wrong</div>
-    <div class="empty-sub">${msg || 'Unknown error'}</div>
-  `;
-  return el;
+function setGateMascot(mood) {
+  const el = document.getElementById('gate-mascot');
+  if (el) el.innerHTML = mascot(mood, 4);
 }
 
 function showPasswordGate() {
+  setGateMascot('idle');
   document.getElementById('gate').hidden   = false;
   document.getElementById('app').hidden    = true;
   document.getElementById('gate-input').value = '';
@@ -1209,7 +1167,7 @@ function renderNav() {
   // Logo
   const logo = document.createElement('button');
   logo.className = 'nav-logo';
-  logo.textContent = 'VolleyStats';
+  logo.innerHTML = `${pip(true, 2)}<span>VolleyStats</span>`;
   logo.addEventListener('click', () => navigate('dashboard'));
   inner.appendChild(logo);
 
@@ -1295,7 +1253,15 @@ function renderNav() {
     e.stopPropagation();
     dropOpen = !dropOpen;
     renderDropdown();
+    if (dropOpen) document.addEventListener('click', closeDropdown, { once: true });
   });
+
+  function closeDropdown() {
+    dropOpen = false;
+    addingUser = false;
+    editingUserId = null;
+    renderDropdown();
+  }
 
   function renderDropdown() {
     const existing = userWrap.querySelector('.user-dropdown');
@@ -1332,11 +1298,9 @@ function renderNav() {
         check.textContent = '✓';
         item.appendChild(check);
       }
-      item.addEventListener('click', async () => {
+      item.addEventListener('click', () => {
         state.currentUser = u;
         localStorage.setItem('vs_user', u.id);
-        state.sessions = await api.getSessions(u.id).catch(() => []);
-        dropOpen = false;
         navigate('dashboard');
       });
 
@@ -1386,9 +1350,6 @@ function renderNav() {
         state.users = await api.getUsers().catch(() => state.users);
         state.currentUser = user;
         localStorage.setItem('vs_user', user.id);
-        state.sessions = await api.getSessions(user.id).catch(() => []);
-        dropOpen = false;
-        addingUser = false;
         navigate('dashboard');
       }
 
@@ -1485,12 +1446,6 @@ function renderNav() {
     return wrap;
   }
 
-  // Close the dropdown on any outside click.
-  document.addEventListener('click', function closeOnOutside() {
-    if (dropOpen) { dropOpen = false; addingUser = false; editingUserId = null; renderDropdown(); }
-    document.removeEventListener('click', closeOnOutside);
-  });
-
   userWrap.appendChild(pill);
   actions.appendChild(userWrap);
   inner.appendChild(actions);
@@ -1579,16 +1534,12 @@ async function renderDashboard() {
   const page = document.createElement('div');
   page.className = 'page';
 
-  if (!state.currentUser) {
-    page.appendChild(emptyStateEl('🏐', 'Welcome to VolleyStats', 'Add a user from the top-right to get started.'));
-    return page;
-  }
-
   // Refetch on every visit so edits + deletes elsewhere are reflected here.
-  state.sessions = await api.getSessions(state.currentUser.id).catch(() => []);
+  state.sessions = await api.getSessions(state.currentUser.id);
 
   // Chart wants oldest-first; the recent list wants newest-first.
-  const chronological = [...state.sessions].sort((a, b) => new Date(a.event_date) - new Date(b.event_date));
+  const chronological = [...state.sessions].reverse();
+  const totals = sumSets(state.sessions.flatMap(modeSets));
 
   const header = document.createElement('div');
   header.className = 'page-header';
@@ -1603,43 +1554,16 @@ async function renderDashboard() {
   page.appendChild(header);
 
   // ── Summary cards
-  page.appendChild(renderSummaryCards(state.sessions));
+  const trend = renderTrendCard(chronological);
+  if (trend) page.appendChild(trend);
+
+  page.appendChild(renderSummaryCards(totals, state.sessions.length));
 
   // ── All four disciplines fold away behind accordions, attack included, so
   //    they read as one set rather than one special case plus three others.
   //    Each header carries its headline number, so the figure is there without
   //    opening anything, and the charts inside build lazily on first open.
-  const attack   = aggregateAttack(state.sessions);
-  const blocking = aggregateBlocking(state.sessions);
-  const passing  = aggregatePassing(state.sessions);
-  const digging  = aggregateDefence(state.sessions);
-
-  [
-    { key: 'attack',   label: 'Attack',   total: attack.att,   totals: attack,   metrics: attackMetrics,   chart: renderChartCard,             pie: 'Attack Breakdown' },
-    { key: 'blocking', label: 'Blocking', total: blocking.total, totals: blocking, metrics: blockingMetrics, chart: renderBlockingChartCard,   pie: 'Blocking Breakdown' },
-    { key: 'passing',  label: 'Passing',  total: passing.total,  totals: passing,  metrics: passingMetrics,  chart: renderPassingChartCard,    pie: 'Passing Breakdown' },
-    { key: 'digging',  label: 'Digging',  total: digging.total,  totals: digging,  metrics: diggingMetrics,  chart: renderDefenceChartCard,    pie: 'Digging Breakdown' },
-  ].forEach(({ key, label, total, totals, metrics, chart, pie }) => {
-    if (!total) return;   // nothing logged for this discipline yet
-    const m = metrics(totals);
-
-    page.appendChild(renderAccordion({
-      key,
-      label,
-      summary: m.headline,
-      summaryColor: m.headlineColor,
-      build: () => {
-        const body = document.createElement('div');
-        body.appendChild(renderMetricRows(m.rows));
-        const comp = renderCompositionCard(pie, m.segments);
-        if (comp) body.appendChild(comp);
-        // Trend chart needs 2+ sessions with data; returns null below that.
-        const c = chart(chronological);
-        if (c) body.appendChild(c);
-        return body;
-      },
-    }));
-  });
+  page.append(...renderDisciplines(totals, { sessions: chronological }));
 
   // ── Recent sessions
   if (state.sessions.length > 0) {
@@ -1649,25 +1573,46 @@ async function renderDashboard() {
   return page;
 }
 
-function renderSummaryCards(sessions) {
+function renderTrendCard(chronological) {
+  const effs = chronological.map(sessionEff).filter(v => v !== null).slice(-3);
+  if (effs.length < 2) return null;
+
+  const rising = effs.every((v, i) => i === 0 || v > effs[i - 1]);
+
+  const card = document.createElement('div');
+  card.className = 'card trend-card';
+  card.innerHTML = `${mascot(rising ? 'cheer' : 'idle', 4)}<span class="trend-tail" aria-hidden="true"></span>`;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'trend-bubble';
+
+  const title = document.createElement('div');
+  title.className = 'trend-title';
+  title.textContent = rising
+    ? `Efficiency is up over your last ${effs.length} sessions.`
+    : `Efficiency over your last ${effs.length} sessions.`;
+
+  const sub = document.createElement('div');
+  sub.className = 'trend-sub';
+  sub.textContent = effs.map(pct).join(' → ');
+
+  bubble.appendChild(title);
+  bubble.appendChild(sub);
+  card.appendChild(bubble);
+  return card;
+}
+
+function renderSummaryCards(totals, sessionCount) {
   const row = document.createElement('div');
   row.className = 'cards-row';
 
-  // Aggregate every set across every session into one set of totals.
-  const totals = sessions.reduce((acc, s) => {
-    const t = sessionTotals(s);
-    acc.k += t.k; acc.e += t.e; acc.c += t.c; acc.bk += t.bk;
-    return acc;
-  }, { k: 0, e: 0, c: 0, bk: 0 });
-  const att = totals.k + totals.e + totals.c;
-  const has = sessions.length > 0 && att > 0;
-  const eff = has ? (totals.k + totals.bk - totals.e) / att : 0;
+  const { attempts, efficiency } = attackStats(totals);
 
   const cards = [
-    { label: 'Kill %',       value: has ? (totals.k / att * 100).toFixed(1) + '%' : '-', sub: 'all time', color: null, help: 'killPct' },
-    { label: 'Error %',      value: has ? (totals.e / att * 100).toFixed(1) + '%' : '-', sub: 'all time', color: null, help: 'errorPct' },
-    { label: 'Efficiency %', value: has ? (eff * 100).toFixed(1) + '%' : '-',           sub: 'all time', color: has ? effColor(eff) : null, help: 'efficiency' },
-    { label: 'Attempts',     value: has ? att.toLocaleString() : '-',                   sub: `${sessions.length} session${sessions.length !== 1 ? 's' : ''}`, color: null, help: 'attempts' },
+    { label: 'Kill %',       value: pctStr(totals.kills, attempts),  sub: 'all time', help: 'killPct' },
+    { label: 'Error %',      value: pctStr(totals.errors, attempts), sub: 'all time', help: 'errorPct' },
+    { label: 'Efficiency %', value: pct(efficiency), sub: 'all time', color: attempts ? effColor(efficiency) : null, help: 'efficiency' },
+    { label: 'Attempts',     value: attempts ? attempts.toLocaleString() : '-', sub: `${sessionCount} session${sessionCount !== 1 ? 's' : ''}`, help: 'attempts' },
   ];
 
   cards.forEach(({ label, value, sub, color, help }) => {
@@ -1677,7 +1622,7 @@ function renderSummaryCards(sessions) {
     const lbl = document.createElement('div');
     lbl.className = 'summary-card-label';
     lbl.textContent = label;
-    if (help) lbl.appendChild(helpTip(help));
+    lbl.appendChild(helpTip(help));
 
     const val = document.createElement('div');
     val.className = 'summary-card-value';
@@ -1697,282 +1642,44 @@ function renderSummaryCards(sessions) {
   return row;
 }
 
-function renderChartCard(sessions) {
-  const card = document.createElement('div');
-  card.className = 'card';
-
-  const chartData = sessions.map(s => {
-    const { k, e, bk, att } = sessionTotals(s);
-    // Compute cp/cm inline since sessionTotals only returns the combined c.
-    let cp = 0, cm = 0;
-    (s.sets || []).forEach(set => {
-      cp += set.continued_plus  || set.continuedPlus  || 0;
-      cm += set.continued_minus || set.continuedMinus || 0;
-    });
-    return {
-      label:        s.event_name,
-      date:         s.event_date,
-      efficiency:   att ? (k + bk - e) / att : 0,
-      killPct:      att ? k  / att : 0,
-      errorPct:     att ? e  / att : 0,
-      contPlusPct:  att ? cp / att : 0,
-      contMinusPct: att ? cm / att : 0,
-      attempts:     att,
-    };
-  });
-
-  const chartHeader = document.createElement('div');
-  chartHeader.className = 'chart-header';
-
-  const chartTitle = document.createElement('div');
-  chartTitle.className = 'chart-title';
-  chartTitle.textContent = 'Attack Over Time';
-
-  const controls = document.createElement('div');
-  controls.className = 'chart-controls';
-
-  let showEffLine = true, showKillLine = true, showErrLine = true;
-  let showContPlusLine = true, showContMinusLine = true;
-
-  function makeOverlayToggle(label, getState, setState) {
-    const btn = document.createElement('button');
-    btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-    btn.textContent = label;
-    btn.addEventListener('click', () => {
-      setState(!getState());
-      btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-      rebuildChart();
-    });
-    return btn;
-  }
-
-  const effBtn  = makeOverlayToggle('Efficiency',   () => showEffLine,       v => { showEffLine       = v; });
-  const killBtn = makeOverlayToggle('Kill %',       () => showKillLine,      v => { showKillLine      = v; });
-  const errBtn  = makeOverlayToggle('Error %',      () => showErrLine,       v => { showErrLine       = v; });
-  const cpBtn   = makeOverlayToggle('Cont Plus %',  () => showContPlusLine,  v => { showContPlusLine  = v; });
-  const cmBtn   = makeOverlayToggle('Cont Minus %', () => showContMinusLine, v => { showContMinusLine = v; });
-
-  controls.appendChild(effBtn);
-  controls.appendChild(killBtn);
-  controls.appendChild(errBtn);
-  controls.appendChild(cpBtn);
-  controls.appendChild(cmBtn);
-  chartHeader.appendChild(chartTitle);
-  chartHeader.appendChild(controls);
-  card.appendChild(chartHeader);
-
-  if (!chartData.length) {
-    const empty = document.createElement('div');
-    empty.className = 'chart-empty';
-    empty.innerHTML = `<div style="font-size:2rem;opacity:0.3">📈</div>
-      <div>Log sessions to see your efficiency trend</div>`;
-    const logBtn = document.createElement('button');
-    logBtn.className = 'btn-accent-sm';
-    logBtn.textContent = 'Log Session';
-    logBtn.addEventListener('click', () => navigate('entry'));
-    empty.appendChild(logBtn);
-    card.appendChild(empty);
-    return card;
-  }
-
-  const wrap = document.createElement('div');
-  wrap.className = 'chart-wrap';
-  const canvas = document.createElement('canvas');
-  wrap.appendChild(canvas);
-  card.appendChild(wrap);
-
-  let myChart = null;
-
-  function rebuildChart() {
-    if (myChart) {
-      const idx = chartInstances.indexOf(myChart);
-      if (idx !== -1) chartInstances.splice(idx, 1);
-      myChart.destroy();
-      myChart = null;
-    }
-
-    const labels    = chartData.map(d => fmtDate(d.date, { month: 'short', day: 'numeric' }));
-    const effData   = chartData.map(d => +(d.efficiency    * 100).toFixed(1));
-    const killData  = chartData.map(d => +(d.killPct       * 100).toFixed(1));
-    const errData   = chartData.map(d => +(d.errorPct      * 100).toFixed(1));
-    const cpData    = chartData.map(d => +(d.contPlusPct   * 100).toFixed(1));
-    const cmData    = chartData.map(d => +(d.contMinusPct  * 100).toFixed(1));
-
-    const pointColors = effData.map(v => resolveColor(effColor(v / 100)));
-
-    // Efficiency is the only line on this axis that can go negative - it's
-    // (kills + block kills - errors) / attempts, so any session where errors
-    // outnumber kills sits below zero. The axis used to be pinned at min:0,
-    // which clipped those points clean out of the plot area: the line just
-    // started at the 0% floor and a net-negative night read as break-even.
-    // Drop the floor to the next 10% below the worst visible point instead.
-    // Every other line here (kill/error/continued %) is 0-100 by construction,
-    // so the floor only moves when the efficiency line is on and actually dips.
-    const worstEff = showEffLine && effData.length ? Math.min(...effData) : 0;
-    const yMin = worstEff < 0 ? Math.floor(worstEff / 10) * 10 : 0;
-
-    const datasets = [];
-
-    if (showEffLine) {
-      datasets.push({
-        label: 'Efficiency %',
-        data: effData,
-        borderColor: settings.accentColor,
-        backgroundColor: hexToRgba(settings.accentColor, 0.1),
-        fill: true,
-        tension: 0.3,
-        borderWidth: 2,
-        pointBackgroundColor: pointColors,
-        pointBorderColor: pointColors,
-        pointRadius: 5,
-        pointHoverRadius: 7,
-      });
-    }
-
-    if (showKillLine) {
-      datasets.push({
-        label: 'Kill %',
-        data: killData,
-        borderColor: '#60A5FA',
-        backgroundColor: 'transparent',
-        fill: false,
-        tension: 0.3,
-        borderWidth: 2,
-        borderDash: [5, 4],
-        pointBackgroundColor: '#60A5FA',
-        pointBorderColor: '#60A5FA',
-        pointRadius: 4,
-        pointHoverRadius: 6,
-      });
-    }
-
-    if (showErrLine) {
-      datasets.push({
-        label: 'Error %',
-        data: errData,
-        borderColor: '#F87171',
-        backgroundColor: 'transparent',
-        fill: false, tension: 0.3, borderWidth: 2, borderDash: [5, 4],
-        pointBackgroundColor: '#F87171', pointBorderColor: '#F87171',
-        pointRadius: 4, pointHoverRadius: 6,
-      });
-    }
-
-    if (showContPlusLine) {
-      datasets.push({
-        label: 'Cont Plus %',
-        data: cpData,
-        borderColor: '#6EE7B7',
-        backgroundColor: 'transparent',
-        fill: false, tension: 0.3, borderWidth: 2, borderDash: [5, 4],
-        pointBackgroundColor: '#6EE7B7', pointBorderColor: '#6EE7B7',
-        pointRadius: 4, pointHoverRadius: 6,
-      });
-    }
-
-    if (showContMinusLine) {
-      datasets.push({
-        label: 'Cont Minus %',
-        data: cmData,
-        borderColor: '#FBBF24',
-        backgroundColor: 'transparent',
-        fill: false, tension: 0.3, borderWidth: 2, borderDash: [5, 4],
-        pointBackgroundColor: '#FBBF24', pointBorderColor: '#FBBF24',
-        pointRadius: 4, pointHoverRadius: 6,
-      });
-    }
-
-    myChart = new Chart(canvas, {
-      type: 'line',
-      data: { labels, datasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            enabled: false,
-            external: makeExternalTooltip(chartData, d => [
-              ['Efficiency',   `${(d.efficiency  * 100).toFixed(1)}%`],
-              ['Kill %',       `${(d.killPct      * 100).toFixed(1)}%`],
-              ['Error %',      `${(d.errorPct     * 100).toFixed(1)}%`],
-              ['Cont Plus %',  `${(d.contPlusPct  * 100).toFixed(1)}%`],
-              ['Cont Minus %', `${(d.contMinusPct * 100).toFixed(1)}%`],
-              ['Attempts',     d.attempts],
-            ]),
-          },
-        },
-        scales: {
-          x: {
-            grid: { color: '#2E3350' },
-            ticks: { color: '#8B90A8', font: { size: 11 } },
-            border: { color: '#2E3350' },
-          },
-          y: {
-            min: yMin, max: 100,
-            grid: {
-              color: ctx => (ctx.tick.value === 0 && yMin < 0 ? '#4A4E66' : '#2E3350'),
-              lineWidth: ctx => (ctx.tick.value === 0 && yMin < 0 ? 2 : 1),
-            },
-            ticks: { color: '#8B90A8', font: { size: 11 }, callback: v => v + '%' },
-            border: { color: '#2E3350' },
-          },
-        },
-      },
-      plugins: [],
-    });
-    chartInstances.push(myChart);
-  }
-
-  deferChartBuild(rebuildChart);
-  return card;
-}
-
 // Hex → rgba() for Chart.js background fills.
 function hexToRgba(hex, alpha) {
   const { r, g, b } = hexToRgb(hex);
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-// External tooltip renderer for all chart cards.
-// getRows(d) receives the chartData entry and returns [[label, value], ...].
-function makeExternalTooltip(chartData, getRows) {
-  return function({ chart, tooltip }) {
-    const wrap = chart.canvas.parentNode;
-    let el = wrap.querySelector('.chart-tip');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'chart-tip';
-      wrap.appendChild(el);
-    }
+function drawChartTip({ chart, tooltip }, points, getRows) {
+  const wrap = chart.canvas.parentNode;
+  let el = wrap.querySelector('.chart-tip');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'chart-tip';
+    wrap.appendChild(el);
+  }
 
-    if (tooltip.opacity === 0) { el.style.opacity = '0'; return; }
+  if (tooltip.opacity === 0) { el.style.opacity = '0'; return; }
 
-    const d    = chartData[tooltip.dataPoints[0].dataIndex];
-    const date = fmtDate(d.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-    const rows = getRows(d);
+  const point = points[tooltip.dataPoints[0].dataIndex];
+  el.innerHTML = '<div class="chart-tip-title"></div><div class="chart-tip-date"></div><table class="chart-tip-table"></table>';
+  const [title, date, table] = el.children;
+  title.textContent = point.session.event_name;
+  date.textContent = fmtDate(point.session.event_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  getRows(point).forEach(([label, value]) => {
+    const tr = table.insertRow();
+    tr.innerHTML = '<td class="chart-tip-lbl"></td><td class="chart-tip-val"></td>';
+    tr.cells[0].textContent = label;
+    tr.cells[1].textContent = value;
+  });
 
-    el.innerHTML =
-      `<div class="chart-tip-title">${d.label}</div>` +
-      `<div class="chart-tip-date">${date}</div>` +
-      `<table class="chart-tip-table">` +
-      rows.map(([lbl, val]) =>
-        `<tr><td class="chart-tip-lbl">${lbl}</td><td class="chart-tip-val">${val}</td></tr>`
-      ).join('') +
-      `</table>`;
+  el.style.opacity = '1';
 
-    el.style.opacity = '1';
-
-    // Flip left when caret is past 55% of chart width so it doesn't clip.
-    const flipLeft  = tooltip.caretX > chart.width * 0.55;
-    el.style.left   = flipLeft ? 'auto' : (tooltip.caretX + 14) + 'px';
-    el.style.right  = flipLeft ? (chart.width - tooltip.caretX + 14) + 'px' : 'auto';
-    el.style.top    = Math.max(0, tooltip.caretY - 20) + 'px';
-  };
+  // Flip left when caret is past 55% of chart width so it doesn't clip.
+  const flipLeft  = tooltip.caretX > chart.width * 0.55;
+  el.style.left   = flipLeft ? 'auto' : (tooltip.caretX + 14) + 'px';
+  el.style.right  = flipLeft ? (chart.width - tooltip.caretX + 14) + 'px' : 'auto';
+  el.style.top    = Math.max(0, tooltip.caretY - 20) + 'px';
 }
 
-// Shared chart scaffold - card + header (with controls slot) + canvas.
 // Charts can't be built the moment their card is created - the canvas isn't in
 // the document yet, so Chart.js would size it against nothing. rAF is the right
 // wait in the normal case (it fires after the page is attached and laid out),
@@ -1987,349 +1694,115 @@ function deferChartBuild(fn) {
   setTimeout(run, 50);
 }
 
-function makeChartShell(title) {
+function renderTrendChart({ metrics, chartTitle, totalLabel, lines }, sessions) {
+  const points = sessions
+    .map(session => {
+      const totals = sessionTotals(session);
+      return { session, totals, total: metrics(totals).total };
+    })
+    .filter(point => point.total);
+  if (points.length < 2) return null;
+
+  const datasets = lines.map(({ label, count, fill, pointColor, color = settings.accentColor, style }) => {
+    const data = points.map(p => +(count(p.totals) / p.total * 100).toFixed(1));
+    const dots = pointColor ? data.map(v => resolveColor(pointColor(v / 100))) : color;
+    return {
+      label, data,
+      borderColor: color, borderWidth: 2, tension: 0.3,
+      fill: !!fill, backgroundColor: fill ? hexToRgba(color, fill) : 'transparent',
+      pointBackgroundColor: dots, pointBorderColor: dots,
+      pointRadius: 4, pointHoverRadius: 6,
+      ...style,
+    };
+  });
+
+  // Efficiency is the only line on this axis that can go negative - it's
+  // (kills + block kills - errors) / attempts, so any session where errors
+  // outnumber kills sits below zero. The axis used to be pinned at min:0,
+  // which clipped those points clean out of the plot area: the line just
+  // started at the 0% floor and a net-negative night read as break-even.
+  // Drop the floor to the next 10% below the worst visible point instead.
+  // Every other line here (kill/error/continued %) is 0-100 by construction,
+  // so the floor only moves when the efficiency line is on and actually dips.
+  const axisFloor = visible => Math.floor(Math.min(0, ...visible.flatMap(d => d.data)) / 10) * 10;
+
   const card = document.createElement('div');
   card.className = 'card';
 
   const header = document.createElement('div');
   header.className = 'chart-header';
-  const titleEl = document.createElement('div');
-  titleEl.className = 'chart-title';
-  titleEl.textContent = title;
+  const title = document.createElement('div');
+  title.className = 'chart-title';
+  title.textContent = chartTitle;
   const controls = document.createElement('div');
   controls.className = 'chart-controls';
-  header.appendChild(titleEl);
-  header.appendChild(controls);
-  card.appendChild(header);
+  header.append(title, controls);
 
   const wrap = document.createElement('div');
   wrap.className = 'chart-wrap';
   const canvas = document.createElement('canvas');
   wrap.appendChild(canvas);
-  card.appendChild(wrap);
+  card.append(header, wrap);
 
-  return { card, canvas, controls };
-}
+  let chart = null;
 
-function renderBlockingChartCard(sessions) {
-  // Same ≥2 guard - needs blocking data from offence_blocking or full_game sessions.
-  const eligible = sessions.filter(s => sessionBlockingTotals(s).total > 0);
-  if (eligible.length < 2) return null;
-
-  const chartData = eligible.map(s => {
-    const { bk, bp, be, total } = sessionBlockingTotals(s);
-    return {
-      label:      s.event_name,
-      date:       s.event_date,
-      blkKillPct: total ? bk / total : 0,
-      blkPlusPct: total ? bp / total : 0,
-      blkErrPct:  total ? be / total : 0,
-    };
-  });
-
-  const { card, canvas, controls } = makeChartShell('Blocking Over Time');
-
-  // All three lines start visible; toggles let you hide individual ones.
-  let showKill = true, showPlus = true, showErr = true;
-
-  function makeToggle(label, getState, setState) {
-    const btn = document.createElement('button');
-    btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-    btn.textContent = label;
-    btn.addEventListener('click', () => {
-      setState(!getState());
-      btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-      rebuildChart();
-    });
-    return btn;
-  }
-
-  controls.appendChild(makeToggle('Block Kill %', () => showKill, v => { showKill = v; }));
-  controls.appendChild(makeToggle('Block Plus %', () => showPlus, v => { showPlus = v; }));
-  controls.appendChild(makeToggle('Block Error %', () => showErr,  v => { showErr  = v; }));
-
-  // Each chart card keeps its own `myChart` reference in a closure so toggle
-  // rebuilds only destroy this card's instance - not all charts on the page.
-  let myChart = null;
-
-  function rebuildChart() {
-    if (myChart) {
-      const idx = chartInstances.indexOf(myChart);
-      if (idx !== -1) chartInstances.splice(idx, 1);
-      myChart.destroy();
-      myChart = null;
-    }
-
-    const labels = chartData.map(d => fmtDate(d.date, { month: 'short', day: 'numeric' }));
-    const datasets = [];
-
-    if (showKill) datasets.push({
-      label: 'Block Kill %',
-      data: chartData.map(d => +(d.blkKillPct * 100).toFixed(1)),
-      borderColor: '#34D399', backgroundColor: 'rgba(52,211,153,0.08)',
-      fill: true, tension: 0.3, borderWidth: 2,
-      pointBackgroundColor: '#34D399', pointBorderColor: '#34D399',
-      pointRadius: 4, pointHoverRadius: 6,
-    });
-    if (showPlus) datasets.push({
-      label: 'Block Plus %',
-      data: chartData.map(d => +(d.blkPlusPct * 100).toFixed(1)),
-      borderColor: '#6EE7B7', backgroundColor: 'transparent',
-      fill: false, tension: 0.3, borderWidth: 2, borderDash: [4, 3],
-      pointBackgroundColor: '#6EE7B7', pointBorderColor: '#6EE7B7',
-      pointRadius: 3, pointHoverRadius: 5,
-    });
-    if (showErr) datasets.push({
-      label: 'Block Error %',
-      data: chartData.map(d => +(d.blkErrPct * 100).toFixed(1)),
-      borderColor: '#F87171', backgroundColor: 'transparent',
-      fill: false, tension: 0.3, borderWidth: 2, borderDash: [4, 3],
-      pointBackgroundColor: '#F87171', pointBorderColor: '#F87171',
-      pointRadius: 3, pointHoverRadius: 5,
-    });
-
-    myChart = new Chart(canvas, {
-      type: 'line',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            enabled: false,
-            external: makeExternalTooltip(chartData, d => [
-              ['Block Kill %',  `${(d.blkKillPct * 100).toFixed(1)}%`],
-              ['Block Plus %',  `${(d.blkPlusPct * 100).toFixed(1)}%`],
-              ['Block Error %', `${(d.blkErrPct  * 100).toFixed(1)}%`],
-            ]),
-          },
-        },
-        scales: {
-          x: { grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 } }, border: { color: '#2E3350' } },
-          y: { min: 0, max: 100, grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 }, callback: v => v + '%' }, border: { color: '#2E3350' } },
-        },
-      },
-    });
-    chartInstances.push(myChart);
-  }
-
-  deferChartBuild(rebuildChart);
-  return card;
-}
-
-function renderDefenceChartCard(sessions) {
-  // Need at least 2 sessions with dig data to draw a meaningful trend line -
-  // a single point just floats at x=0 with no context.
-  const eligible = sessions.filter(s => sessionDefenceTotals(s).total > 0);
-  if (eligible.length < 2) return null;
-
-  const chartData = eligible.map(s => {
-    const { dp, d, de, total } = sessionDefenceTotals(s);
-    return {
-      label:      s.event_name,
-      date:       s.event_date,
-      digPlusPct: total ? dp / total : 0,
-      digPct:     total ? d  / total : 0,
-      digErrPct:  total ? de / total : 0,
-    };
-  });
-
-  const { card, canvas, controls } = makeChartShell('Defence Over Time');
-
-  let showDigPlus = true, showDig = true, showDigErr = true;
-
-  function makeToggle(label, getState, setState) {
-    const btn = document.createElement('button');
-    btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-    btn.textContent = label;
-    btn.addEventListener('click', () => {
-      setState(!getState());
-      btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-      rebuildChart();
-    });
-    return btn;
-  }
-
-  controls.appendChild(makeToggle('Dig Plus %',  () => showDigPlus, v => { showDigPlus = v; }));
-  controls.appendChild(makeToggle('Dig %',        () => showDig,     v => { showDig     = v; }));
-  controls.appendChild(makeToggle('Dig Error %',  () => showDigErr,  v => { showDigErr  = v; }));
-
-  // Each chart card keeps its own `myChart` reference in a closure so toggle
-  // rebuilds only destroy this card's instance - not all charts on the page.
-  let myChart = null;
-
-  function rebuildChart() {
-    if (myChart) {
-      const idx = chartInstances.indexOf(myChart);
-      if (idx !== -1) chartInstances.splice(idx, 1);
-      myChart.destroy();
-      myChart = null;
-    }
-
-    const labels   = chartData.map(d => fmtDate(d.date, { month: 'short', day: 'numeric' }));
-    const datasets = [];
-
-    if (showDigPlus) datasets.push({
-      label: 'Dig Plus %',
-      data: chartData.map(d => +(d.digPlusPct * 100).toFixed(1)),
-      borderColor: '#34D399', backgroundColor: 'rgba(52,211,153,0.08)',
-      fill: true, tension: 0.3, borderWidth: 2,
-      pointBackgroundColor: '#34D399', pointBorderColor: '#34D399',
-      pointRadius: 4, pointHoverRadius: 6,
-    });
-    if (showDig) datasets.push({
-      label: 'Dig %',
-      data: chartData.map(d => +(d.digPct * 100).toFixed(1)),
-      borderColor: '#8B90A8', backgroundColor: 'transparent',
-      fill: false, tension: 0.3, borderWidth: 2, borderDash: [4, 3],
-      pointBackgroundColor: '#8B90A8', pointBorderColor: '#8B90A8',
-      pointRadius: 3, pointHoverRadius: 5,
-    });
-    if (showDigErr) datasets.push({
-      label: 'Dig Error %',
-      data: chartData.map(d => +(d.digErrPct * 100).toFixed(1)),
-      borderColor: '#F87171', backgroundColor: 'transparent',
-      fill: false, tension: 0.3, borderWidth: 2, borderDash: [4, 3],
-      pointBackgroundColor: '#F87171', pointBorderColor: '#F87171',
-      pointRadius: 3, pointHoverRadius: 5,
-    });
-
-    myChart = new Chart(canvas, {
-      type: 'line',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            enabled: false,
-            external: makeExternalTooltip(chartData, d => [
-              ['Dig Plus %',  `${(d.digPlusPct * 100).toFixed(1)}%`],
-              ['Dig %',       `${(d.digPct     * 100).toFixed(1)}%`],
-              ['Dig Error %', `${(d.digErrPct  * 100).toFixed(1)}%`],
-            ]),
-          },
-        },
-        scales: {
-          x: { grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 } }, border: { color: '#2E3350' } },
-          y: { min: 0, max: 100, grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 }, callback: v => v + '%' }, border: { color: '#2E3350' } },
-        },
-      },
-    });
-    chartInstances.push(myChart);
-  }
-
-  deferChartBuild(rebuildChart);
-  return card;
-}
-
-function renderPassingChartCard(sessions) {
-  // Same ≥2 guard as the defence chart - one data point isn't a trend.
-  const eligible = sessions.filter(s => sessionPassingTotals(s).total > 0);
-  if (eligible.length < 2) return null;
-
-  const chartData = eligible.map(s => {
-    const { p4, p3, p2, p1, p0, total } = sessionPassingTotals(s);
-    return {
-      label: s.event_name,
-      date:  s.event_date,
-      p4Pct: total ? p4 / total : 0,
-      p3Pct: total ? p3 / total : 0,
-      p2Pct: total ? p2 / total : 0,
-      p1Pct: total ? p1 / total : 0,
-      p0Pct: total ? p0 / total : 0,
-    };
-  });
-
-  const { card, canvas, controls } = makeChartShell('Passing Over Time');
-
-  // All five grade lines start visible; same toggle behaviour as Blocking/Defence.
-  let show4 = true, show3 = true, show2 = true, show1 = true, show0 = true;
-
-  const gradeLines = [
-    { label: '4-Pass %', color: '#34D399', getState: () => show4, setState: v => { show4 = v; } },
-    { label: '3-Pass %', color: '#6EE7B7', getState: () => show3, setState: v => { show3 = v; } },
-    { label: '2-Pass %', color: '#8B90A8', getState: () => show2, setState: v => { show2 = v; } },
-    { label: '1-Pass %', color: '#FBBF24', getState: () => show1, setState: v => { show1 = v; } },
-    { label: '0-Pass %', color: '#F87171', getState: () => show0, setState: v => { show0 = v; } },
-  ];
-
-  gradeLines.forEach(({ label, getState, setState }) => {
+  datasets.forEach(({ label }, i) => {
     const btn = document.createElement('button');
     btn.className = 'chart-toggle on-accent';
     btn.textContent = label;
     btn.addEventListener('click', () => {
-      setState(!getState());
-      btn.className = 'chart-toggle' + (getState() ? ' on-accent' : '');
-      rebuildChart();
+      const show = !chart.isDatasetVisible(i);
+      btn.classList.toggle('on-accent', show);
+      chart.setDatasetVisibility(i, show);
+      chart.options.scales.y.min = axisFloor(datasets.filter((_, j) => chart.isDatasetVisible(j)));
+      chart.update();
     });
     controls.appendChild(btn);
   });
 
-  let myChart = null;
+  const tipRows = point => [
+    ...lines.map(({ label, count }) => [label, pctStr(count(point.totals), point.total)]),
+    ...(totalLabel ? [[totalLabel, point.total]] : []),
+  ];
+  const isZeroLine = ctx => ctx.tick.value === 0 && ctx.chart.scales.y.min < 0;
+  const axis = {
+    grid: { color: '#2E3350' },
+    ticks: { color: '#8B90A8', font: { size: 11 } },
+    border: { color: '#2E3350' },
+  };
 
-  function rebuildChart() {
-    if (myChart) {
-      const idx = chartInstances.indexOf(myChart);
-      if (idx !== -1) chartInstances.splice(idx, 1);
-      myChart.destroy();
-      myChart = null;
-    }
-
-    const labels   = chartData.map(d => fmtDate(d.date, { month: 'short', day: 'numeric' }));
-    const datasets = [];
-
-    const gradeDatasets = [
-      { show: show4, key: 'p4Pct', label: '4-Pass %', color: '#34D399', fill: true,  bg: 'rgba(52,211,153,0.08)' },
-      { show: show3, key: 'p3Pct', label: '3-Pass %', color: '#6EE7B7', fill: false, bg: 'transparent' },
-      { show: show2, key: 'p2Pct', label: '2-Pass %', color: '#8B90A8', fill: false, bg: 'transparent' },
-      { show: show1, key: 'p1Pct', label: '1-Pass %', color: '#FBBF24', fill: false, bg: 'transparent' },
-      { show: show0, key: 'p0Pct', label: '0-Pass %', color: '#F87171', fill: false, bg: 'transparent' },
-    ];
-
-    gradeDatasets.forEach(({ show, key, label, color, fill, bg }) => {
-      if (!show) return;
-      datasets.push({
-        label,
-        data: chartData.map(d => +(d[key] * 100).toFixed(1)),
-        borderColor: color, backgroundColor: bg,
-        fill, tension: 0.3, borderWidth: 2,
-        pointBackgroundColor: color, pointBorderColor: color,
-        pointRadius: 4, pointHoverRadius: 6,
-      });
-    });
-
-    myChart = new Chart(canvas, {
+  deferChartBuild(() => {
+    chart = new Chart(canvas, {
       type: 'line',
-      data: { labels, datasets },
+      data: {
+        labels: points.map(p => fmtDate(p.session.event_date, { month: 'short', day: 'numeric' })),
+        datasets,
+      },
       options: {
-        responsive: true, maintainAspectRatio: false,
+        responsive: true,
+        maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { display: false },
-          tooltip: {
-            enabled: false,
-            external: makeExternalTooltip(chartData, d => [
-              ['4-Pass %', `${(d.p4Pct * 100).toFixed(1)}%`],
-              ['3-Pass %', `${(d.p3Pct * 100).toFixed(1)}%`],
-              ['2-Pass %', `${(d.p2Pct * 100).toFixed(1)}%`],
-              ['1-Pass %', `${(d.p1Pct * 100).toFixed(1)}%`],
-              ['0-Pass %', `${(d.p0Pct * 100).toFixed(1)}%`],
-            ]),
-          },
+          tooltip: { enabled: false, external: ctx => drawChartTip(ctx, points, tipRows) },
         },
         scales: {
-          x: { grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 } }, border: { color: '#2E3350' } },
-          y: { min: 0, max: 100, grid: { color: '#2E3350' }, ticks: { color: '#8B90A8', font: { size: 11 }, callback: v => v + '%' }, border: { color: '#2E3350' } },
+          x: axis,
+          y: {
+            ...axis,
+            min: axisFloor(datasets), max: 100,
+            grid: {
+              color: ctx => (isZeroLine(ctx) ? '#4A4E66' : '#2E3350'),
+              lineWidth: ctx => (isZeroLine(ctx) ? 2 : 1),
+            },
+            ticks: { ...axis.ticks, callback: v => v + '%' },
+          },
         },
       },
     });
-    chartInstances.push(myChart);
-  }
+    chartInstances.push(chart);
+  });
 
-  deferChartBuild(rebuildChart);
   return card;
 }
 
@@ -2356,45 +1829,43 @@ function renderRecentList(sessions) {
   wrap.appendChild(header);
 
   // Five most recent.
-  [...sessions]
-    .sort((a, b) => new Date(b.event_date) - new Date(a.event_date))
-    .slice(0, 5)
-    .forEach(s => {
-      const { k, e, bk, att } = sessionTotals(s);
-      const eff = att ? (k + bk - e) / att : null;
+  sessions.slice(0, 5).forEach(s => {
+    const eff = sessionEff(s);
 
-      const row = document.createElement('div');
-      row.className = 'recent-row';
-      row.addEventListener('click', () => navigate('session', { sessionId: s.id }));
+    const row = document.createElement('div');
+    row.className = 'recent-row';
+    row.addEventListener('click', () => navigate('session', { sessionId: s.id }));
 
-      const left = document.createElement('div');
-      const eventName = document.createElement('div');
-      eventName.className = 'recent-event';
-      eventName.textContent = s.event_name;
-      const date = document.createElement('div');
-      date.className = 'recent-date';
-      date.textContent = fmtDate(s.event_date, { month: 'short', day: 'numeric', year: 'numeric' });
-      left.appendChild(eventName);
-      left.appendChild(date);
+    const left = document.createElement('div');
+    const eventName = document.createElement('div');
+    eventName.className = 'recent-event';
+    eventName.textContent = s.event_name;
+    const date = document.createElement('div');
+    date.className = 'recent-date';
+    const setCount = Math.min(s.sets.length, 5);
+    date.innerHTML = `<span class="recent-pips">${pip(true, 2).repeat(setCount)}</span>`;
+    date.append(fmtDate(s.event_date, { month: 'short', day: 'numeric', year: 'numeric' }));
+    left.appendChild(eventName);
+    left.appendChild(date);
 
-      const right = document.createElement('div');
-      right.className = 'recent-right';
+    const right = document.createElement('div');
+    right.className = 'recent-right';
 
-      const badge = document.createElement('span');
-      badge.className = `mode-badge mode-${s.mode}`;
-      badge.textContent = MODE_LABELS[s.mode] || s.mode;
+    const badge = document.createElement('span');
+    badge.className = `mode-badge mode-${s.mode}`;
+    badge.textContent = MODE_LABELS[s.mode] || s.mode;
 
-      const effEl = document.createElement('div');
-      effEl.className = 'recent-eff';
-      effEl.style.color = eff !== null ? effColor(eff) : 'var(--text-dis)';
-      effEl.textContent = eff !== null ? (eff * 100).toFixed(1) + '%' : '-';
+    const effEl = document.createElement('div');
+    effEl.className = 'recent-eff';
+    effEl.style.color = eff !== null ? effColor(eff) : 'var(--text-dis)';
+    effEl.textContent = pct(eff);
 
-      right.appendChild(badge);
-      right.appendChild(effEl);
-      row.appendChild(left);
-      row.appendChild(right);
-      wrap.appendChild(row);
-    });
+    right.appendChild(badge);
+    right.appendChild(effEl);
+    row.appendChild(left);
+    row.appendChild(right);
+    wrap.appendChild(row);
+  });
 
   return wrap;
 }
@@ -2410,6 +1881,26 @@ function renderEntry() {
   const page = document.createElement('div');
   page.className = 'page-narrow';
 
+  page.addEventListener('input', () => saveDraft(es));
+  page.addEventListener('click', () => saveDraft(es));
+
+  if (es.restored) {
+    const note = document.createElement('div');
+    note.className = 'draft-note';
+    note.textContent = 'Restored your unsaved entry.';
+    const discardBtn = document.createElement('button');
+    discardBtn.className = 'btn-ghost';
+    discardBtn.textContent = 'Discard';
+    discardBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!confirm('Discard this unsaved entry?')) return;
+      localStorage.removeItem(es.draftKey);
+      navigate(state.page);
+    });
+    note.appendChild(discardBtn);
+    page.appendChild(note);
+  }
+
   // Session info - name, date, notes
   const infoCard = document.createElement('div');
   infoCard.className = 'card-sm';
@@ -2422,34 +1913,24 @@ function renderEntry() {
   const stack = document.createElement('div');
   stack.className = 'field-stack';
 
-  const nameWrap = document.createElement('div');
+  const submitBtn = document.createElement('button');
+  submitBtn.className = 'submit-btn';
+  submitBtn.textContent = isEdit ? 'Update Session' : 'Save Session';
+  const syncSubmit = () => { submitBtn.disabled = !es.eventName.trim() || !es.eventDate; };
+  syncSubmit();
+
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
-  nameInput.className = 'input' + (es.errors.eventName ? ' input-error' : '');
+  nameInput.className = 'input';
   nameInput.placeholder = 'e.g. Tuesday League vs. Rebels';
   nameInput.value = es.eventName;
-  nameInput.addEventListener('input', e => {
-    es.eventName = e.target.value;
-    if (es.errors.eventName) { es.errors.eventName = null; nameInput.className = 'input'; }
-  });
-  nameWrap.appendChild(nameInput);
-  if (es.errors.eventName) {
-    const msg = document.createElement('div');
-    msg.className = 'error-msg';
-    msg.textContent = es.errors.eventName;
-    nameWrap.appendChild(msg);
-  }
+  nameInput.addEventListener('input', () => { es.eventName = nameInput.value; syncSubmit(); });
 
-  const dateWrap = document.createElement('div');
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
-  dateInput.className = 'input' + (es.errors.eventDate ? ' input-error' : '');
+  dateInput.className = 'input';
   dateInput.value = es.eventDate;
-  dateInput.addEventListener('input', e => {
-    es.eventDate = e.target.value;
-    if (es.errors.eventDate) { es.errors.eventDate = null; dateInput.className = 'input'; }
-  });
-  dateWrap.appendChild(dateInput);
+  dateInput.addEventListener('input', () => { es.eventDate = dateInput.value; syncSubmit(); });
 
   const notesInput = document.createElement('textarea');
   notesInput.className = 'input';
@@ -2459,9 +1940,7 @@ function renderEntry() {
   notesInput.value = es.notes;
   notesInput.addEventListener('input', e => { es.notes = e.target.value; });
 
-  stack.appendChild(nameWrap);
-  stack.appendChild(dateWrap);
-  stack.appendChild(notesInput);
+  stack.append(nameInput, dateInput, notesInput);
   infoCard.appendChild(stack);
   page.appendChild(infoCard);
 
@@ -2482,8 +1961,7 @@ function renderEntry() {
     btn.addEventListener('click', () => {
       es.mode = m.id;
       // Re-render the full entry page so the stat grid updates.
-      const newPage = renderEntry();
-      page.replaceWith(newPage);
+      page.replaceWith(renderEntry());
     });
     modeRow.appendChild(btn);
   });
@@ -2495,29 +1973,14 @@ function renderEntry() {
   statsCard.className = 'card-sm';
   statsCard.id = 'stats-card';
 
-  renderTabBar(statsCard, page, es);
-  renderStatsAndFilm(statsCard, es);
+  fillStatsCard(statsCard, es);
 
   page.appendChild(statsCard);
 
   // Live-updating preview bar (Kill% / Err% / Eff% / Att)
   page.appendChild(renderLivePreview(es));
 
-  const submitBtn = document.createElement('button');
-  submitBtn.className = 'submit-btn';
-  const isDisabled = !es.eventName.trim() || !es.eventDate;
-  submitBtn.disabled = isDisabled;
-  submitBtn.textContent = isEdit ? 'Update Session' : 'Save Session';
   submitBtn.addEventListener('click', async () => {
-    // Pull the text-field values fresh - they're uncontrolled inputs so the
-    // DOM is the source of truth, not es.
-    es.eventName = nameInput.value.trim();
-    es.eventDate = dateInput.value;
-    es.notes     = notesInput.value;
-
-    if (!es.eventName) { es.errors.eventName = 'Event name is required'; const n = renderEntry(); page.replaceWith(n); return; }
-    if (!es.eventDate) { es.errors.eventDate = 'Date is required'; const n = renderEntry(); page.replaceWith(n); return; }
-
     submitBtn.disabled = true;
     submitBtn.textContent = 'Saving…';
 
@@ -2531,13 +1994,10 @@ function renderEntry() {
     };
 
     try {
-      let saved;
-      if (isEdit) {
-        saved = await api.updateSession(state.sessionId, payload);
-      } else {
-        saved = await api.createSession(payload);
-      }
-      state.sessions = await api.getSessions(state.currentUser.id).catch(() => state.sessions);
+      const saved = isEdit
+        ? await api.updateSession(state.sessionId, payload)
+        : await api.createSession(payload);
+      localStorage.removeItem(es.draftKey);
       navigate('session', { sessionId: saved.id });
     } catch (err) {
       submitBtn.disabled = false;
@@ -2546,32 +2006,29 @@ function renderEntry() {
     }
   });
 
-  // Keep the submit button enabled/disabled in step with the required fields.
-  nameInput.addEventListener('input', () => {
-    submitBtn.disabled = !nameInput.value.trim() || !dateInput.value;
-  });
-  dateInput.addEventListener('input', () => {
-    submitBtn.disabled = !nameInput.value.trim() || !dateInput.value;
-  });
-
   page.appendChild(submitBtn);
   return page;
 }
 
-// Swap out just the stats card + preview without touching the text inputs
-// above. Used by Film Review taps and +/− steppers so nothing steals focus.
-function updateEntryStats(page, es) {
-  const statsCard = page.querySelector('#stats-card');
-  if (!statsCard) return;
-  statsCard.innerHTML = '';
-  renderTabBar(statsCard, page, es);
-  renderStatsAndFilm(statsCard, es);
-
-  const preview = page.querySelector('#live-preview');
-  if (preview) preview.replaceWith(renderLivePreview(es));
+function fillStatsCard(card, es) {
+  card.innerHTML = '';
+  renderTabBar(card, es);
+  if (es.entryMode === 'film') renderFilmReview(card, es);
+  else                         renderManualStats(card, es);
 }
 
-function renderTabBar(container, page, es) {
+function refreshPreview(es) {
+  document.getElementById('live-preview').replaceWith(renderLivePreview(es));
+}
+
+// Swap out just the stats card + preview without touching the text inputs
+// above. Used by Film Review taps and +/− steppers so nothing steals focus.
+function updateEntryStats(es) {
+  fillStatsCard(document.getElementById('stats-card'), es);
+  refreshPreview(es);
+}
+
+function renderTabBar(container, es) {
   const row = document.createElement('div');
   row.className = 'tab-bar-row';
 
@@ -2582,7 +2039,7 @@ function renderTabBar(container, page, es) {
   const totalTab = document.createElement('button');
   totalTab.className = 'tab' + (es.activeTab === 0 ? ' active' : '');
   totalTab.textContent = 'Game Total';
-  totalTab.addEventListener('click', () => { es.activeTab = 0; updateEntryStats(page, es); });
+  totalTab.addEventListener('click', () => { es.activeTab = 0; updateEntryStats(es); });
   tabs.appendChild(totalTab);
 
   es.sets.forEach((_, i) => {
@@ -2592,8 +2049,8 @@ function renderTabBar(container, page, es) {
     const setTab = document.createElement('button');
     setTab.className = 'tab' + (es.activeTab === i + 1 ? ' active' : '');
     setTab.style.paddingRight = es.sets.length > 1 ? '24px' : '';
-    setTab.textContent = `Set ${i + 1}`;
-    setTab.addEventListener('click', () => { es.activeTab = i + 1; updateEntryStats(page, es); });
+    setTab.innerHTML = `${pip(setHasData(es.sets[i]), 2)}<span>Set ${i + 1}</span>`;
+    setTab.addEventListener('click', () => { es.activeTab = i + 1; updateEntryStats(es); });
     wrap.appendChild(setTab);
 
     if (es.sets.length > 1) {
@@ -2601,11 +2058,14 @@ function renderTabBar(container, page, es) {
       rem.className = 'tab-remove';
       rem.textContent = '×';
       rem.title = 'Remove set';
-      rem.addEventListener('click', (e) => {
-        e.stopPropagation();
+      rem.addEventListener('click', () => {
+        if (setHasData(es.sets[i]) && !confirm(`Remove Set ${i + 1} and its stats?`)) return;
         es.sets.splice(i, 1);
-        if (es.activeTab > es.sets.length) es.activeTab = es.sets.length;
-        updateEntryStats(page, es);
+        if (es.activeTab > i + 1 || es.activeTab > es.sets.length) es.activeTab--;
+        es.tapHistory = es.tapHistory
+          .filter(tap => tap.setIdx !== i)
+          .map(tap => ({ ...tap, setIdx: tap.setIdx - (tap.setIdx > i ? 1 : 0) }));
+        updateEntryStats(es);
       });
       wrap.appendChild(rem);
     }
@@ -2619,7 +2079,7 @@ function renderTabBar(container, page, es) {
   addSet.addEventListener('click', () => {
     es.sets.push(emptySet());
     es.activeTab = es.sets.length;
-    updateEntryStats(page, es);
+    updateEntryStats(es);
   });
   tabs.appendChild(addSet);
 
@@ -2639,7 +2099,7 @@ function renderTabBar(container, page, es) {
     btn.addEventListener('click', () => {
       es.entryMode = id;
       saveSetting('entryMode', id);
-      updateEntryStats(page, es);
+      updateEntryStats(es);
     });
     toggle.appendChild(btn);
   });
@@ -2670,7 +2130,7 @@ function renderTabBar(container, page, es) {
     btn.addEventListener('click', () => {
       es.detailMode = id;
       saveSetting('detailMode', id);
-      updateEntryStats(page, es);
+      updateEntryStats(es);
     });
     detailControl.appendChild(btn);
   });
@@ -2680,18 +2140,9 @@ function renderTabBar(container, page, es) {
   container.appendChild(detailRow);
 }
 
-function renderStatsAndFilm(container, es) {
-  if (es.entryMode === 'film') {
-    renderFilmReview(container, es);
-  } else {
-    renderManualStats(container, es);
-  }
-}
-
 function renderManualStats(container, es) {
-  const activeSetIdx = es.activeTab === 0 ? null : es.activeTab - 1;
-  const displayStats = es.activeTab === 0 ? sumSets(es.sets) : es.sets[activeSetIdx];
   const isReadOnly = es.activeTab === 0;
+  const displayStats = isReadOnly ? sumSets(es.sets) : es.sets[es.activeTab - 1];
 
   if (isReadOnly) {
     const note = document.createElement('div');
@@ -2719,8 +2170,7 @@ function renderManualStats(container, es) {
         card.innerHTML = `<div class="stat-label">${label}</div><div class="stat-divider"></div><div class="stat-value-display">${readStat(displayStats, def)}</div>`;
         grid.appendChild(card);
       } else {
-        const set = es.sets[activeSetIdx];
-        const val = readStat(set, def);
+        const set = displayStats;
         const card = document.createElement('div');
         card.className = 'stat-card';
 
@@ -2735,7 +2185,7 @@ function renderManualStats(container, es) {
         input.type = 'number';
         input.min = '0';
         input.className = 'stat-input';
-        input.value = val;
+        input.value = readStat(set, def);
 
         // Every write goes through writeStat, then refreshes the preview only -
         // redrawing the whole grid would yank the input out from under whoever
@@ -2743,8 +2193,7 @@ function renderManualStats(container, es) {
         const commit = (n, syncInput) => {
           writeStat(set, def, n);
           if (syncInput) input.value = readStat(set, def);
-          const preview = document.querySelector('#live-preview');
-          if (preview) preview.replaceWith(renderLivePreview(es));
+          refreshPreview(es);
         };
 
         input.addEventListener('input', e => commit(parseInt(e.target.value) || 0, false));
@@ -2805,9 +2254,7 @@ function renderFilmReview(container, es) {
     container.appendChild(note);
   }
 
-  const currentSet = es.sets[setIdx];
-
-  renderFilmLarge(container, es, setIdx, currentSet);
+  renderFilmLarge(container, es, setIdx);
 
   // Undo button + a small "Last: X" label
   const controls = document.createElement('div');
@@ -2818,60 +2265,53 @@ function renderFilmReview(container, es) {
   undoBtn.textContent = '↩ Undo';
   undoBtn.disabled = es.tapHistory.length === 0;
   undoBtn.addEventListener('click', () => {
-    if (!es.tapHistory.length) return;
     const last = es.tapHistory.pop();
-    es.sets[last.setIdx][last.key] = Math.max(0, (es.sets[last.setIdx][last.key] || 0) - 1);
-    // Redraw the stats card only - the text inputs above stay put.
-    const statsCard = container.closest('#stats-card') || document.getElementById('stats-card');
-    if (statsCard) {
-      statsCard.innerHTML = '';
-      const page = statsCard.closest('.page-narrow');
-      renderTabBar(statsCard, page, es);
-      renderStatsAndFilm(statsCard, es);
-    }
-    const preview = document.querySelector('#live-preview');
-    if (preview) preview.replaceWith(renderLivePreview(es));
+    es.sets[last.setIdx][last.key] = Math.max(0, es.sets[last.setIdx][last.key] - 1);
+    updateEntryStats(es);
   });
 
-  const historyLabel = document.createElement('span');
-  historyLabel.style.cssText = 'font-size:0.75rem;color:var(--text-dis)';
-  historyLabel.textContent = es.tapHistory.length > 0
-    ? `Last: ${es.tapHistory[es.tapHistory.length - 1].label}`
-    : '';
+  const historyLabel = document.createElement('div');
+  historyLabel.className = 'film-last';
+  const lastTap = es.tapHistory[es.tapHistory.length - 1];
+  if (lastTap) {
+    const text = document.createElement('span');
+    text.textContent = `Last: ${lastTap.label}`;
+    historyLabel.appendChild(text);
+    historyLabel.insertAdjacentHTML('beforeend', mascot(tapMood(lastTap.displayKey), 2));
+  }
 
   controls.appendChild(undoBtn);
   controls.appendChild(historyLabel);
   container.appendChild(controls);
 }
 
-function formatTapLabel(key) {
-  const labels = {
-    kills: 'Kill', errors: 'Error',
-    continuedPlus: 'Continue Plus', continuedMinus: 'Continue Minus',
-    blockKills: 'Block', blockPlus: 'Block Plus', blockMinus: 'Block Minus', blockErrors: 'Block Error',
-    digPlus: 'Dig Plus', digs: 'Dig', digErrors: 'Dig Error',
-    pass4: '4-Pass', pass3: '3-Pass', pass2: '2-Pass', pass1: '1-Pass', pass0: 'Pass 0',
-  };
-  return labels[key] || key;
+const CELEBRATE_KEYS = new Set(['kills', 'blockKills', 'digPlus', 'pass4']);
+const CHEER_KEYS = new Set(['kills', 'blockKills', 'digPlus', 'pass4', 'continuedPlus', 'blockPlus', 'pass3']);
+const OOPS_KEYS = new Set(['errors', 'blockErrors', 'digErrors', 'pass0']);
+
+function tapMood(key) {
+  if (CHEER_KEYS.has(key)) return 'cheer';
+  if (OOPS_KEYS.has(key)) return 'oops';
+  return 'idle';
 }
 
-function tapStat(page, es, setIdx, key, label, animKey) {
-  es.sets[setIdx][key] = (es.sets[setIdx][key] || 0) + 1;
-  es.tapHistory.push({ setIdx, key, label: label || formatTapLabel(key) });
+function addTapBurst(btn) {
+  btn.insertAdjacentHTML('beforeend',
+    '<span class="film-burst-plus" aria-hidden="true">+1</span>' +
+    `<span class="film-burst-spark" style="top:12px;left:14px">${sparkle('#FBBF24', 3)}</span>` +
+    `<span class="film-burst-spark" style="top:34px;left:22px">${sparkle('var(--accent)', 2)}</span>` +
+    `<span class="film-burst-spark" style="top:30px;right:18px">${sparkle('#FBBF24', 2)}</span>`);
+}
 
-  const statsCard = document.getElementById('stats-card');
-  if (statsCard) {
-    statsCard.innerHTML = '';
-    renderTabBar(statsCard, page, es);
-    renderStatsAndFilm(statsCard, es);
+function tapStat(es, setIdx, { key, label, tapKey = key }) {
+  es.sets[setIdx][tapKey]++;
+  es.tapHistory.push({ setIdx, key: tapKey, displayKey: key, label });
+  updateEntryStats(es);
 
-    // Animate the button that was just tapped.
-    const displayKey = animKey || key;
-    const btn = statsCard.querySelector(`[data-stat-key="${displayKey}"]`);
-    if (btn) btn.classList.add('tapped');
-  }
-  const preview = document.querySelector('#live-preview');
-  if (preview) preview.replaceWith(renderLivePreview(es));
+  // Animate the button that was just tapped.
+  const btn = document.querySelector(`[data-stat-key="${key}"]`);
+  btn.classList.add('tapped');
+  if (CELEBRATE_KEYS.has(key)) addTapBurst(btn);
 }
 
 // 5-tier colour scale for Film Review tap-button counts. The tiers map to
@@ -2896,9 +2336,7 @@ function statColor(key) {
   }
 }
 
-function renderFilmLarge(container, es, setIdx, currentSet) {
-  const page = container.closest('.page-narrow');
-
+function renderFilmLarge(container, es, setIdx) {
   getStatGroups(es.mode, es.detailMode).forEach(({ label: sectionLabel, stats }) => {
     const section = document.createElement('div');
     section.className = 'film-large-section';
@@ -2912,25 +2350,21 @@ function renderFilmLarge(container, es, setIdx, currentSet) {
     row.className = 'film-large-row';
 
     stats.forEach(def => {
-      const { key, label, tapKey } = def;
-      const actualKey    = tapKey || key;
-      const displayCount = readStat(currentSet, def);
-
       const btn = document.createElement('button');
       btn.className = 'film-tap-btn';
-      btn.dataset.statKey = key;
+      btn.dataset.statKey = def.key;
 
       const count = document.createElement('div');
       count.className = 'film-tap-count';
-      count.textContent = displayCount;
-      count.style.color = statColor(key);
+      count.textContent = readStat(es.sets[setIdx], def);
+      count.style.color = statColor(def.key);
 
       const lbl = document.createElement('div');
-      lbl.textContent = label;
+      lbl.textContent = def.label;
 
       btn.appendChild(count);
       btn.appendChild(lbl);
-      btn.addEventListener('click', () => tapStat(page, es, setIdx, actualKey, label, key));
+      btn.addEventListener('click', () => tapStat(es, setIdx, def));
       row.appendChild(btn);
     });
 
@@ -2939,25 +2373,19 @@ function renderFilmLarge(container, es, setIdx, currentSet) {
   });
 }
 
-
 function renderLivePreview(es) {
-  const totals = sumSets(es.sets);
-  const { killPct, errorPct, efficiency, attempts } = calcStats(
-    totals.kills, totals.errors,
-    (totals.continuedPlus || 0) + (totals.continuedMinus || 0),
-    totals.blockKills
-  );
-  const has = attempts > 0;
+  const totals = sessionTotals(es);
+  const { attempts, efficiency } = attackStats(totals);
 
   const card = document.createElement('div');
   card.className = 'preview-card';
   card.id = 'live-preview';
 
   [
-    { label: 'Kill %',      value: has ? (killPct * 100).toFixed(1) + '%' : '-',    color: null },
-    { label: 'Error %',     value: has ? (errorPct * 100).toFixed(1) + '%' : '-',   color: null },
-    { label: 'Efficiency',  value: has ? (efficiency * 100).toFixed(1) + '%' : '-', color: has ? effColor(efficiency) : null },
-    { label: 'Attempts',    value: has ? attempts.toString() : '-',                 color: null },
+    { label: 'Kill %',      value: pctStr(totals.kills, attempts) },
+    { label: 'Error %',     value: pctStr(totals.errors, attempts) },
+    { label: 'Efficiency',  value: pct(efficiency), color: attempts ? effColor(efficiency) : null },
+    { label: 'Attempts',    value: attempts || '-' },
   ].forEach(({ label, value, color }, i, arr) => {
     const metric = document.createElement('div');
     metric.className = 'preview-metric';
@@ -3113,7 +2541,6 @@ async function renderSession() {
       yesBtn.textContent = 'Yes, delete';
       yesBtn.addEventListener('click', async () => {
         await api.deleteSession(session.id);
-        state.sessions = await api.getSessions(state.currentUser.id).catch(() => state.sessions);
         navigate('history');
       });
 
@@ -3140,29 +2567,7 @@ async function renderSession() {
   // ── Blocking / passing / digging for this session, same accordions as the
   //    dashboard but scoped to one session and without the trend charts (a
   //    single session has nothing to trend against).
-  const sAttack = sessionAttackTotals(session);
-  [
-    { key: 'sess-attack',   label: 'Attack',   total: sAttack.att, totals: sAttack, metrics: attackMetrics,   pie: 'Attack Breakdown' },
-    { key: 'sess-blocking', label: 'Blocking', total: sessionBlockingTotals(session).total, totals: sessionBlockingTotals(session), metrics: blockingMetrics, pie: 'Blocking Breakdown' },
-    { key: 'sess-passing',  label: 'Passing',  total: sessionPassingTotals(session).total,  totals: sessionPassingTotals(session),  metrics: passingMetrics,  pie: 'Passing Breakdown' },
-    { key: 'sess-digging',  label: 'Digging',  total: sessionDefenceTotals(session).total,  totals: sessionDefenceTotals(session),  metrics: diggingMetrics,  pie: 'Digging Breakdown' },
-  ].forEach(({ key, label, total, totals, metrics, pie }) => {
-    if (!total) return;
-    const m = metrics(totals);
-    page.appendChild(renderAccordion({
-      key,
-      label,
-      summary: m.headline,
-      summaryColor: m.headlineColor,
-      build: () => {
-        const body = document.createElement('div');
-        body.appendChild(renderMetricRows(m.rows));
-        const comp = renderCompositionCard(pie, m.segments);
-        if (comp) body.appendChild(comp);
-        return body;
-      },
-    }));
-  });
+  page.append(...renderDisciplines(sessionTotals(session), { keyPrefix: 'sess-' }));
 
   // ── Back link
   const back = document.createElement('button');
@@ -3185,88 +2590,53 @@ function renderSetTable(session) {
   const table = document.createElement('table');
   table.className = 'stats-table';
 
-  const mode = session.mode;
-  const hasBlocking = mode === 'offence_blocking' || mode === 'full_game';
-  const hasDefence  = mode === 'full_game';
+  const hasDefence  = session.mode === 'full_game';
+  const hasBlocking = hasDefence || session.mode === 'offence_blocking';
+
+  const groups = [{ label: 'Hitting', cols: ['K', 'Err', 'C+', 'C−', 'Att', 'Kill%', 'Err%', 'Eff%'] }];
+  if (hasBlocking) groups.push({ label: 'Blocking', cols: ['Blk', 'B+', 'B−', 'BE'] });
+  if (hasDefence)  groups.push({ label: 'Defence',  cols: ['D+', 'Dig', 'DE', '4+3%'] });
 
   // Two-row header: top row is the column-group label, bottom row is the stats.
   const thead = document.createElement('thead');
+  const tr1 = thead.insertRow();
+  const tr2 = thead.insertRow();
 
-  const tr1 = document.createElement('tr');
   const setTh = document.createElement('th');
   setTh.className = 'th-set';
   setTh.rowSpan = 2;
   setTh.textContent = 'Set';
   tr1.appendChild(setTh);
 
-  const hittingTh = document.createElement('th');
-  hittingTh.colSpan = 8;
-  hittingTh.textContent = 'Hitting';
-  tr1.appendChild(hittingTh);
+  groups.forEach(({ label, cols }, gi) => {
+    const groupTh = document.createElement('th');
+    groupTh.colSpan = cols.length;
+    if (gi) groupTh.className = 'th-group-sep';
+    groupTh.textContent = label;
+    tr1.appendChild(groupTh);
 
-  if (hasBlocking) {
-    const blkTh = document.createElement('th');
-    blkTh.colSpan = 4;
-    blkTh.className = 'th-group-sep';
-    blkTh.textContent = 'Blocking';
-    tr1.appendChild(blkTh);
-  }
-
-  if (hasDefence) {
-    const defTh = document.createElement('th');
-    defTh.colSpan = 4;
-    defTh.className = 'th-group-sep';
-    defTh.textContent = 'Defence';
-    tr1.appendChild(defTh);
-  }
-
-  thead.appendChild(tr1);
-
-  const tr2 = document.createElement('tr');
-  ['K', 'Err', 'C+', 'C−', 'Att', 'Kill%', 'Err%', 'Eff%'].forEach(h => {
-    const th = document.createElement('th');
-    th.textContent = h;
-    tr2.appendChild(th);
+    cols.forEach((col, i) => {
+      const th = document.createElement('th');
+      if (gi && !i) th.className = 'th-group-sep';
+      th.textContent = col;
+      tr2.appendChild(th);
+    });
   });
-
-  if (hasBlocking) {
-    ['Blk', 'B+', 'B−', 'BE'].forEach((h, i) => {
-      const th = document.createElement('th');
-      if (i === 0) th.className = 'th-group-sep';
-      th.textContent = h;
-      tr2.appendChild(th);
-    });
-  }
-
-  if (hasDefence) {
-    ['D+', 'Dig', 'DE', '4+3%'].forEach((h, i) => {
-      const th = document.createElement('th');
-      if (i === 0) th.className = 'th-group-sep';
-      th.textContent = h;
-      tr2.appendChild(th);
-    });
-  }
-
-  thead.appendChild(tr2);
   table.appendChild(thead);
 
   const tbody = document.createElement('tbody');
-
-  // Build a synthetic "total" row by summing every set.
-  const totalSet = { kills: 0, errors: 0, continued_plus: 0, continued_minus: 0, block_kills: 0, block_plus: 0, block_minus: 0, block_errors: 0, dig_plus: 0, digs: 0, dig_errors: 0, pass_4: 0, pass_3: 0, pass_2: 0, pass_1: 0, pass_0: 0 };
-  (session.sets || []).forEach(s => {
-    Object.keys(totalSet).forEach(k => { totalSet[k] += s[k] || 0; });
-  });
-
-  const hasPerSet = (session.sets || []).length > 1;
+  const sets = modeSets(session);
+  const hasPerSet = sets.length > 1;
 
   if (hasPerSet) {
-    (session.sets || []).forEach((s, i) => {
-      tbody.appendChild(buildSetRow(s, `Set ${i + 1}`, false, mode, hasBlocking, hasDefence));
+    sets.forEach((set, i) => {
+      tbody.appendChild(buildSetRow(set, `Set ${i + 1}`, hasBlocking, hasDefence));
     });
   }
 
-  tbody.appendChild(buildSetRow(totalSet, 'Total', true, mode, hasBlocking, hasDefence));
+  const totalRow = buildSetRow(sumSets(sets), 'Total', hasBlocking, hasDefence);
+  totalRow.className = 'tr-total';
+  tbody.appendChild(totalRow);
 
   if (!hasPerSet) {
     const noteRow = document.createElement('tr');
@@ -3284,63 +2654,40 @@ function renderSetTable(session) {
   return wrap;
 }
 
-function buildSetRow(s, label, isTotal, mode, hasBlocking, hasDefence) {
-  const bk  = s.block_kills    || 0;
-  const cp  = s.continued_plus  || 0;
-  const cm  = s.continued_minus || 0;
-  const att = (s.kills || 0) + (s.errors || 0) + cp + cm;
-  const effVal   = effNum(s.kills, s.errors, att, bk);
-  const pass4pct = hasDefence ? calcPassPct(s) : null;
-
+function buildSetRow(t, label, hasBlocking, hasDefence) {
+  const { attempts, efficiency } = attackStats(t);
   const tr = document.createElement('tr');
-  if (isTotal) tr.className = 'tr-total';
 
   function td(content, cls) {
-    const el = document.createElement('td');
+    const el = tr.insertCell();
     if (cls) el.className = cls;
     el.textContent = content;
     return el;
   }
 
-  tr.appendChild(td(label, 'td-set-label'));
-  tr.appendChild(td(s.kills  || 0));
-  tr.appendChild(td(s.errors || 0));
-  tr.appendChild(td(cp));
-  tr.appendChild(td(cm));
-  tr.appendChild(td(att));
-  tr.appendChild(td(pctStr(s.kills,  att)));
-  tr.appendChild(td(pctStr(s.errors, att)));
+  td(label, 'td-set-label');
+  [t.kills, t.errors, t.continuedPlus, t.continuedMinus, attempts].forEach(n => td(n));
+  td(pctStr(t.kills,  attempts));
+  td(pctStr(t.errors, attempts));
 
-  const effTd = td(effStr(s.kills, s.errors, att, bk));
-  if (effVal !== null) { effTd.style.color = effColor(effVal); effTd.style.fontWeight = '700'; }
-  tr.appendChild(effTd);
+  const effTd = td(pct(efficiency));
+  if (efficiency !== null) { effTd.style.color = effColor(efficiency); effTd.style.fontWeight = '700'; }
 
   if (hasBlocking) {
-    tr.appendChild(td(s.block_kills  || 0, 'td-group-sep'));
-    tr.appendChild(td(s.block_plus   || 0));
-    tr.appendChild(td(s.block_minus  || 0));
-    tr.appendChild(td(s.block_errors || 0));
+    td(t.blockKills, 'td-group-sep');
+    [t.blockPlus, t.blockMinus, t.blockErrors].forEach(n => td(n));
   }
 
   if (hasDefence) {
-    tr.appendChild(td(s.dig_plus   || 0, 'td-group-sep'));
-    tr.appendChild(td(s.digs       || 0));
-    tr.appendChild(td(s.dig_errors || 0));
-    tr.appendChild(td(pass4pct !== null ? (pass4pct * 100).toFixed(1) + '%' : '-'));
+    td(t.digPlus, 'td-group-sep');
+    [t.digs, t.digErrors, pct(calcPassPct(t))].forEach(n => td(n));
   }
 
   return tr;
 }
 
 async function renderHistory() {
-  if (!state.currentUser) {
-    const page = document.createElement('div');
-    page.className = 'page';
-    page.appendChild(emptyStateEl('🏐', 'No user selected', 'Pick or create a user from the top right.'));
-    return page;
-  }
-
-  state.sessions = await api.getSessions(state.currentUser.id).catch(() => []);
+  state.sessions = await api.getSessions(state.currentUser.id);
 
   const page = document.createElement('div');
   page.className = 'page';
@@ -3360,7 +2707,7 @@ async function renderHistory() {
   page.appendChild(header);
 
   if (!state.sessions.length) {
-    page.appendChild(emptyStateEl('📋', 'No sessions yet', 'Log your first session to get started.'));
+    page.appendChild(emptyStateEl(mascot('sleepy', 5), 'No sessions yet', 'Log your first session to get started.'));
     return page;
   }
 
@@ -3467,7 +2814,7 @@ async function renderHistory() {
       const effTd = document.createElement('td');
       effTd.className = 'history-eff';
       effTd.style.color = eff !== null ? effColor(eff) : 'var(--text-dis)';
-      effTd.textContent = eff !== null ? (eff * 100).toFixed(1) + '%' : '-';
+      effTd.textContent = pct(eff);
 
       tr.appendChild(nameTd);
       tr.appendChild(dateTd);
@@ -3486,72 +2833,57 @@ async function renderHistory() {
   return page;
 }
 
-function sessionEff(s) {
-  const { k, e, bk, att } = sessionTotals(s);
-  return att ? (k + bk - e) / att : null;
-}
-
 function emptyStateEl(icon, title, sub) {
   const el = document.createElement('div');
   el.className = 'empty-state';
-  el.innerHTML = `<div class="empty-icon">${icon}</div><div class="empty-title">${title}</div><div class="empty-sub">${sub}</div>`;
+  el.innerHTML = `<div class="empty-icon">${icon}</div><div class="empty-title"></div><div class="empty-sub"></div>`;
+  el.querySelector('.empty-title').textContent = title;
+  el.querySelector('.empty-sub').textContent = sub;
   return el;
+}
+
+async function enterApp() {
+  state.users = await api.getUsers();
+  const lastUserId = parseInt(localStorage.getItem('vs_user'));
+  state.currentUser = state.users.find(u => u.id === lastUserId) || state.users[0] || null;
+  hidePasswordGate();
+  await render();
 }
 
 async function init() {
   applyAccentColor();
+  setGateMascot('idle');
+  if (window.Chart) window.Chart.defaults.font.family = "'IBM Plex Mono', monospace";
 
   const gateForm = document.getElementById('gate-form');
   gateForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const pw = document.getElementById('gate-input').value;
-    if (!pw) return;
-
     // Stash the password and try a real call - if it's wrong, the API will
     // throw UNAUTHORIZED and we'll clear it back out.
-    sessionStorage.setItem('vs_pw', pw);
+    sessionStorage.setItem('vs_pw', document.getElementById('gate-input').value);
 
     try {
-      const users = await api.getUsers();
-      hidePasswordGate();
-      state.users = users;
-
-      const lastUserId = parseInt(localStorage.getItem('vs_user'));
-      state.currentUser = (lastUserId && users.find(u => u.id === lastUserId)) || users[0] || null;
-
-      if (state.currentUser) {
-        state.sessions = await api.getSessions(state.currentUser.id).catch(() => []);
-      }
-
-      await render();
+      await enterApp();
     } catch (err) {
-      if (err.message === 'UNAUTHORIZED') {
-        sessionStorage.removeItem('vs_pw');
-        document.getElementById('gate-error').hidden = false;
-        const card = document.querySelector('.gate-card');
-        card.classList.add('gate-shake');
-        card.addEventListener('animationend', () => card.classList.remove('gate-shake'), { once: true });
-      } else {
-        document.getElementById('gate-error').textContent = 'Could not connect to server.';
-        document.getElementById('gate-error').hidden = false;
-      }
+      const wrongPassword = err.message === 'UNAUTHORIZED';
+      const gateError = document.getElementById('gate-error');
+      gateError.textContent = wrongPassword ? 'Wrong password.' : 'Could not connect to server.';
+      gateError.hidden = false;
+      setGateMascot('oops');
+      if (!wrongPassword) return;
+
+      sessionStorage.removeItem('vs_pw');
+      const card = document.querySelector('.gate-card');
+      card.classList.add('gate-shake');
+      card.addEventListener('animationend', () => card.classList.remove('gate-shake'), { once: true });
     }
   });
 
   // If sessionStorage still has the password from a previous tab load, try
   // skipping the gate. Refreshes feel instant when this works.
-  const savedPw = sessionStorage.getItem('vs_pw');
-  if (savedPw) {
+  if (sessionStorage.getItem('vs_pw')) {
     try {
-      const users = await api.getUsers();
-      hidePasswordGate();
-      state.users = users;
-      const lastUserId = parseInt(localStorage.getItem('vs_user'));
-      state.currentUser = (lastUserId && users.find(u => u.id === lastUserId)) || users[0] || null;
-      if (state.currentUser) {
-        state.sessions = await api.getSessions(state.currentUser.id).catch(() => []);
-      }
-      await render();
+      await enterApp();
     } catch {
       // Password no longer works (e.g. rotated), drop it and let the gate show.
       sessionStorage.removeItem('vs_pw');
