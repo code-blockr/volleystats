@@ -63,18 +63,21 @@ async function handleGetSessions(request, env) {
   const userId = parseInt(new URL(request.url).searchParams.get('userId'));
   if (!userId) return err('userId required', 400);
 
-  const [sessions, sets] = await env.DB.batch([
+  const [sessions, sets, spots] = await env.DB.batch([
     env.DB.prepare(
       'SELECT * FROM sessions WHERE user_id = ? ORDER BY event_date DESC, created_at DESC'
     ).bind(userId),
     env.DB.prepare(
       'SELECT sets.* FROM sets JOIN sessions ON sessions.id = session_id WHERE user_id = ? ORDER BY set_number'
     ).bind(userId),
+    env.DB.prepare(
+      'SELECT spots.* FROM spots JOIN sessions ON sessions.id = session_id WHERE user_id = ?'
+    ).bind(userId),
   ]);
 
   return ok(sessions.results.map(s => ({
     ...s,
-    sets: sets.results.filter(set => set.session_id === s.id),
+    sets: withSpots(sets.results.filter(set => set.session_id === s.id), spots.results),
   })));
 }
 
@@ -82,11 +85,12 @@ async function handleGetSession(id, env, status = 200) {
   const session = await env.DB.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first();
   if (!session) return err('not found', 404);
 
-  const { results: sets } = await env.DB.prepare(
-    'SELECT * FROM sets WHERE session_id = ? ORDER BY set_number'
-  ).bind(id).all();
+  const [sets, spots] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM sets WHERE session_id = ? ORDER BY set_number').bind(id),
+    env.DB.prepare('SELECT * FROM spots WHERE session_id = ?').bind(id),
+  ]);
 
-  return ok({ ...session, sets }, status);
+  return ok({ ...session, sets: withSpots(sets.results, spots.results) }, status);
 }
 
 const SET_COLUMNS = [
@@ -103,6 +107,7 @@ const INSERT_SET = `
   VALUES (COALESCE(?, (SELECT MAX(id) FROM sessions)), ?${', ?'.repeat(SET_COLUMNS.length)})`;
 
 const toCamel = column => column.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+const toColumn = key => key.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
 
 function insertSets(env, sessionId, sets = []) {
   return sets.map((set, i) => env.DB.prepare(INSERT_SET).bind(
@@ -110,9 +115,50 @@ function insertSets(env, sessionId, sets = []) {
   ));
 }
 
+const LANDED_IN = [
+  'deep_left', 'deep_middle', 'deep_right',
+  'mid_left', 'mid_middle', 'mid_right',
+  'short_left', 'short_middle', 'short_right',
+];
+const SPOTS = {
+  kills: LANDED_IN,
+  continuedPlus: LANDED_IN,
+  continuedMinus: LANDED_IN,
+  errors: ['out_long', 'out_left', 'out_right', 'net', 'blocked'],
+};
+
+function withSpots(sets, rows) {
+  return sets.map(set => {
+    const spots = {};
+    rows
+      .filter(row => row.session_id === set.session_id && row.set_number === set.set_number)
+      .forEach(row => { (spots[toCamel(row.result)] ??= {})[row.spot] = row.count; });
+    return { ...set, spots };
+  });
+}
+
+function spotRows(sets = []) {
+  return sets.flatMap((set, i) => Object.entries(set.spots || {}).flatMap(([result, counts]) =>
+    Object.entries(counts || {})
+      .filter(([, count]) => count !== 0)
+      .map(([spot, count]) => ({ setNumber: i + 1, result, spot, count }))
+  ));
+}
+
+const badSpot = ({ result, spot, count }) =>
+  !Object.hasOwn(SPOTS, result) || !SPOTS[result].includes(spot) || !Number.isInteger(count) || count < 0;
+
+function insertSpots(env, sessionId, rows) {
+  return rows.map(({ setNumber, result, spot, count }) => env.DB.prepare(
+    'INSERT INTO spots (session_id, set_number, result, spot, count) VALUES (COALESCE(?, (SELECT MAX(id) FROM sessions)), ?, ?, ?, ?)'
+  ).bind(sessionId, setNumber, toColumn(result), spot, count));
+}
+
 async function handleCreateSession(request, env) {
   const { userId, eventName, eventDate, notes, mode, sets } = await request.json();
   if (!userId || !eventName || !eventDate || !mode) return err('missing required fields', 400);
+  const spots = spotRows(sets);
+  if (spots.some(badSpot)) return err('unknown landing spot', 400);
 
   // D1's batch() runs statements atomically - if one fails, none commit.
   const [created] = await env.DB.batch([
@@ -120,6 +166,7 @@ async function handleCreateSession(request, env) {
       'INSERT INTO sessions (user_id, event_name, event_date, notes, mode, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id'
     ).bind(userId, eventName.trim(), eventDate, notes || '', mode, new Date().toISOString()),
     ...insertSets(env, null, sets),
+    ...insertSpots(env, null, spots),
   ]);
 
   return handleGetSession(created.results[0].id, env, 201);
@@ -127,6 +174,8 @@ async function handleCreateSession(request, env) {
 
 async function handleUpdateSession(id, request, env) {
   const { eventName, eventDate, notes, mode, sets } = await request.json();
+  const spots = spotRows(sets);
+  if (spots.some(badSpot)) return err('unknown landing spot', 400);
 
   const existing = await env.DB.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first();
   if (!existing) return err('not found', 404);
@@ -148,7 +197,10 @@ async function handleUpdateSession(id, request, env) {
   if (sets) {
     statements.push(
       env.DB.prepare('DELETE FROM sets WHERE session_id = ?').bind(id),
-      ...insertSets(env, id, sets)
+      ...insertSets(env, id, sets),
+      env.DB.prepare('DELETE FROM spots WHERE session_id = ? AND set_number > ?')
+        .bind(id, sets.some(set => set.spots) ? 0 : sets.length),
+      ...insertSpots(env, id, spots)
     );
   }
 

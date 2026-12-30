@@ -48,3 +48,12 @@ CREATE TABLE IF NOT EXISTS sets (
   pass_1          INTEGER DEFAULT 0,
   pass_0          INTEGER DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS spots (
+  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  set_number INTEGER NOT NULL,
+  result     TEXT    NOT NULL,
+  spot       TEXT    NOT NULL,
+  count      INTEGER NOT NULL CHECK (count > 0),
+  PRIMARY KEY (session_id, set_number, result, spot)
+);

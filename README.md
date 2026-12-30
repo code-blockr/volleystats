@@ -101,7 +101,7 @@ Inline notes editing - click "Edit Notes" to get a textarea in the same card, sa
 
 ## Database Structure
 
-There are three tables: `users`, `sessions`, `sets`.
+There are four tables: `users`, `sessions`, `sets`, `spots`.
 
 Sets get their own table rather than being stored as a JSON inside the sessions row. The reason: once sets are in their own rows, you can query them directly in SQL. Things like "average kills per set for full game sessions this month" or "find every set where my efficiency was above 40%" are straightforward queries against the `sets` table. If the set data was just in JSON, you'd have to pull every session into JavaScript first and do the filtering and aggregation there - which works fine now but limits what you can do later when you want charts or breakdowns.
 
@@ -117,7 +117,10 @@ sets     (id, session_id → sessions.id, set_number,
           block_kills, block_plus, block_minus, block_errors,
           dig_plus, digs, dig_errors,
           pass_4, pass_3, pass_2, pass_1, pass_0)
+spots    (session_id → sessions.id, set_number, result, spot, count)
 ```
+
+`spots` holds where attacks landed, for the heat map. One row is one result in one spot: "set 2, kills, deep_left, 4". Attacks with no spot have no row, so older sessions just have none.
 
 The `mode` column on `sessions` tells the app which stat columns are relevant for that session. Offence-only sessions will have 0 in the blocking and defence columns - the UI just ignores those columns when rendering.
 
@@ -185,13 +188,16 @@ All routes require the `X-App-Password` header matching the `APP_PASSWORD` secre
       "kills": 9, "errors": 2, "continuedPlus": 8, "continuedMinus": 6,
       "blockKills": 1, "blockPlus": 2, "blockMinus": 1, "blockErrors": 0,
       "digPlus": 3, "digs": 7, "digErrors": 1,
-      "pass4": 5, "pass3": 4, "pass2": 2, "pass1": 1, "pass0": 0
+      "pass4": 5, "pass3": 4, "pass2": 2, "pass1": 1, "pass0": 0,
+      "spots": { "kills": { "deep_left": 4, "mid_right": 2 }, "errors": { "net": 1 } }
     }
   ]
 }
 ```
 
 Valid modes: `"offence"`, `"offence_blocking"`, `"full_game"`.
+
+`spots` is optional. `kills`, `continuedPlus` and `continuedMinus` take `deep_`, `mid_` or `short_` plus `left`, `middle` or `right`. `errors` takes `net`, `blocked`, `out_left`, `out_right` or `out_long`. Anything else gets a 400.
 
 `PUT /api/sessions/:id` accepts the same shape. It updates the session row and deletes/re-inserts all sets in one batch, so a failed save leaves the old sets alone - simpler than diffing which sets changed.
 
