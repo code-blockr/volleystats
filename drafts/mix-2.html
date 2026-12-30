@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VolleyStats draft: The mix</title>
+<link rel="icon" href="icons/ball-16.svg" type="image/svg+xml">
+<link rel="stylesheet" href="terminal.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+:root{--void:#02040f;--plate:#0d1230;--rule:#333c69;--dim:#a9b0cd;--action:#ffd21f;--volt:#2346c8}
+.lead{color:var(--dim);max-width:62ch;margin:-.25rem 0 1.25rem}
+.next{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:1.5rem}
+.next .actions{margin:0}
+.next .btn{font-size:1.4rem;padding:.8em 1.4em}
+
+.guide{border:1px solid var(--dim);margin-top:1rem}
+.guide summary{padding:.7rem 1rem;cursor:pointer;color:var(--action)}
+.guide ol{list-style:none;counter-reset:n;margin:0;padding:.25rem 1rem 1.1rem;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem 2rem}
+.guide li{counter-increment:n;display:grid;grid-template-columns:2.2rem minmax(0,1fr);gap:.25rem .75rem;align-items:start}
+.guide li::before{content:counter(n);font:400 1.6rem/1.3 var(--title);background:var(--bone);color:#000;text-align:center}
+
+.tip{display:inline-grid;place-items:center;width:2.75rem;height:2.75rem;margin:-.75rem -.4rem;padding:0;border:0;background:none;color:inherit;vertical-align:middle;flex:none}
+.tip::before{content:"?";display:grid;place-items:center;width:1.6rem;height:1.6rem;border:1px solid currentColor;font:400 1.0625rem/1 var(--body)}
+.tip:hover::before,.tip[aria-expanded=true]::before{background:var(--bone);color:#000;border-color:var(--bone)}
+.tipbox{width:min(22rem,calc(100vw - 1.5rem));inset:auto;margin:.4rem 0;padding:1rem 1.1rem;border:3px solid #000;background:var(--bone);color:#000;font:400 1.0625rem/1.45 var(--body);text-align:left;text-transform:none;letter-spacing:0;word-spacing:0;white-space:normal;position-area:bottom;position-try-fallbacks:flip-block}
+.tipbox strong{display:block;font:400 1.2rem/1.25 var(--title);text-transform:uppercase;margin-bottom:.4rem}
+.tipbox span{display:block}.tipbox span+span{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed #000}
+
+.report{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:1.25rem;align-items:center;margin-bottom:1.5rem}
+.report img{width:6rem;height:6rem;image-rendering:pixelated}
+.report strong{display:block;font:400 1.7rem/1.2 var(--title);text-transform:uppercase}
+.report span{color:var(--dim)}
+.skills{list-style:none;padding:0;border-top:1px solid var(--rule)}
+.skills li{display:grid;grid-template-columns:13rem minmax(0,1fr) 5.5rem 6rem;gap:1rem;align-items:center;padding:.8rem 1rem;border-bottom:1px solid var(--rule)}
+.skills h3{font:inherit;display:flex;align-items:center;gap:.4rem}
+.skills small{display:block;font-size:1rem;color:var(--dim)}
+.skills .score{font:400 1.35rem/1.2 var(--title);text-align:right}
+.skills .word{color:var(--action)}
+.skills .is-ok{color:var(--bone)}
+.skills .is-weak{background:var(--hot);color:#000;justify-self:start;padding:0 .4rem}
+.scale{position:relative}
+.scale::after{content:"";position:absolute;left:var(--goal);top:-.35rem;bottom:-.35rem;width:3px;background:var(--bone)}
+.scale .meter{height:1.5rem}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.75rem;list-style:none;padding:0;margin:0 0 1rem}
+.legend li{display:flex;align-items:center;gap:.5rem}
+.legend i{width:1rem;height:1rem;flex:none;background:var(--tone)}
+.net{position:relative;margin:0 .6rem;border-top:.7rem solid var(--bone);border-bottom:.35rem solid var(--bone)}
+.net::before,.net::after{content:"";position:absolute;top:-2rem;bottom:-.35rem;width:.55rem;background:repeating-linear-gradient(var(--hot) 0 .8rem,var(--bone) .8rem 1.6rem)}
+.net::before{left:-.6rem}.net::after{right:-.6rem}
+.net details+details{border-top:1px solid var(--rule)}
+.net summary{display:grid;grid-template-columns:17rem minmax(0,1fr) 5.5rem 1.2rem;gap:1rem;align-items:center;padding:.6rem 1rem;cursor:pointer;list-style:none}
+.net summary::-webkit-details-marker{display:none}
+.net summary::after{content:"+" / "";font:400 1.4rem/1 var(--title);color:var(--action)}
+.net [open] summary::after{content:"-" / ""}
+.net summary:hover{background:var(--plate)}
+.net small{display:block;font-size:1rem;color:var(--dim)}
+.net .score{font:400 1.35rem/1.2 var(--title);text-align:right}
+.bar{display:flex;gap:2px;height:2.6rem}
+.bar i{flex:var(--n) 1 0;min-width:1.7rem;display:grid;place-items:center;font:400 1.1rem/1 var(--title);background:linear-gradient(90deg,#02040f59 1px,transparent 0) 0 0/.87rem .87rem,linear-gradient(#02040f59 1px,transparent 0) 0 0/.87rem .87rem,var(--tone)}
+.good{--tone:var(--action);color:#000}.even{--tone:var(--volt);color:#fff}.bad{--tone:var(--hot);color:#000}
+.legend li{color:var(--bone)}
+.more{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem 1.5rem;padding:.25rem 1rem 1.1rem;margin:0}
+.more dt{color:var(--dim)}
+.table-foot{margin-top:1.1rem}
+.heads{display:flex;justify-content:flex-end;align-items:center;gap:.6rem;padding:0 1.3rem .7rem 0;color:var(--dim)}
+
+.floor{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
+.court{--out:3.6rem;display:grid;grid-template-columns:var(--out) repeat(3,minmax(0,1fr)) var(--out);grid-template-rows:2.9rem repeat(3,minmax(6rem,auto)) 3.2rem;gap:2px}
+.court>*{min-width:0;display:grid;place-content:center;justify-items:center;text-align:center;line-height:1.15;padding:.2rem;border:0;background:var(--plate);color:var(--bone);position:relative}
+.court b{display:flex;align-items:center;gap:.3rem;font:400 1.7rem/1.1 var(--title)}
+.court img{width:2rem;height:2rem;image-rendering:pixelated}
+.court [data-at=long]{grid-area:1/1/2/-1;grid-auto-flow:column;gap:.8rem;align-items:center}
+.court [data-at=left]{grid-area:2/1/5/2}.court [data-at=right]{grid-area:2/5/5/6}
+.court [data-at=net]{grid-area:5/1/6/4}.court [data-at=block]{grid-area:5/4/6/-1}
+.court [data-at=net],.court [data-at=block]{grid-auto-flow:column;gap:.7rem;align-items:center;border-top:.4rem solid var(--bone)}
+.court .paint{grid-area:2/2/5/5;pointer-events:none;background:linear-gradient(var(--bone),var(--bone)) 0 66.66%/100% 4px no-repeat;border:4px solid var(--bone);z-index:1;padding:0}
+.heat>:not(.paint){background:color-mix(in srgb,var(--tone) calc(var(--heat)*1%),var(--void))}
+.heat>.hot{color:var(--on)}
+.heat .idle>*{visibility:hidden}
+.heat.inside{grid-template-rows:0 repeat(3,minmax(6rem,auto)) 2.6rem}
+.inside [data-at=long],.inside [data-at=block]{display:none}.inside [data-at=net]{grid-area:5/1/6/-1;color:var(--dim)}
+.you{text-align:center;color:var(--dim);margin-top:.5rem}
+.strip [aria-pressed=true]{background:var(--action);color:#000}
+.strip [aria-pressed=true]:hover{background:var(--bone)}
+.reading{margin-top:.8rem;min-height:3.2rem}
+.finds{display:grid;gap:1.2rem;margin:1rem 0 0}
+.finds dt{color:var(--action)}
+.finds dd{font:400 1.7rem/1.2 var(--title);text-transform:uppercase}
+.finds dd+dd{font:inherit;text-transform:none}
+.sample{color:var(--dim);margin-top:1.25rem;border-top:1px dashed var(--rule);padding-top:.8rem}
+
+.which{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:1rem 0}
+.which .sets{margin:0}
+.keypad-top{align-items:flex-start}
+.keypad-top div{flex:1 1 20rem}
+.keypad-top .undo{flex:0 0 auto;display:flex;align-items:center;gap:1rem}
+.keys{display:grid;gap:1.75rem;margin-top:1.1rem}
+.keys.with-court{grid-template-columns:minmax(0,1fr) 25rem}
+.pads{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:1rem 1.5rem;align-content:start}
+.pads fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.4rem;grid-column:span 6}
+.pads legend{padding:0 0 .35rem;font-size:1.2rem}
+.pads legend{white-space:nowrap}.pads legend small{font-size:1rem;margin:0 .5rem 0 .4rem}
+.pads .key{border:3px solid #000;background:var(--action);color:#000;padding:.55rem .2rem;min-height:7rem;line-height:1.15;touch-action:manipulation;display:grid;align-content:center;justify-items:center}
+.pads .key>span{font-size:1.35rem}
+.pads .key small{font-size:1rem}
+@media (min-width:52.01rem){.with-court .pads{align-content:stretch;grid-auto-rows:1fr}.with-court fieldset{height:100%}.with-court .pads [data-tap^=pass]>span{font-size:1rem}}
+.pads .key b{font:400 1.7rem/1.1 var(--title);margin-top:.35rem}
+.pads .good{background:#000;color:var(--action)}
+.pads .bad{background:var(--hot);color:#000}
+.pads .key:hover{background:var(--bone);color:#000}
+.where{background:var(--void);color:var(--bone);padding:.9rem}
+.where-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.7rem;min-height:3.2rem}
+.where h3{font:400 1.25rem/1.25 var(--title);text-transform:uppercase}
+.where .btn{color:var(--bone);border-color:var(--dim)}
+.where .court{--out:3.1rem;grid-template-rows:2.75rem repeat(3,minmax(5rem,auto)) 2.9rem}
+.where .court b{font-size:1.3rem}
+.where .sq span{word-spacing:20rem}
+.where .court button:disabled{opacity:1;cursor:default;color:var(--dim)}
+.where .court button:not(:disabled){background:var(--action);color:#000;touch-action:manipulation}
+.where .court.miss button:not(:disabled){background:var(--hot)}
+.where .court button:not(:disabled):hover{background:var(--bone)}
+.where :focus-visible{outline-color:var(--ice);z-index:3}
+.extra{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem;margin-top:1.1rem}
+.extra .check span{color:var(--bone)}
+.after{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 clamp(1.5rem,4vw,3rem)}
+.after .tally{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.after .log li{grid-template-columns:4ch minmax(0,1fr) auto}
+.after .log li::before{content:attr(data-n)}
+.after .log span{color:var(--dim)}
+
+@media (max-width:52rem){
+  .next{grid-template-columns:minmax(0,1fr)}
+  .guide ol{grid-template-columns:minmax(0,1fr);gap:.7rem}
+  .report{grid-template-columns:4rem minmax(0,1fr);gap:1rem}.report img{width:4rem;height:4rem}.report strong{font-size:1.35rem}
+  .skills li{grid-template-columns:minmax(0,1fr) auto 3.4rem;gap:.6rem .8rem;padding:.8rem 0}.skills .word{text-align:right;line-height:1.1}.skills .scale{grid-column:1/-1;grid-row:2}
+  .net summary{grid-template-columns:minmax(0,1fr) auto 1rem;gap:.35rem .75rem;padding:.7rem .6rem}
+  .net summary .bar{grid-column:1/-1;grid-row:2}
+  .more{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:.6rem}
+  .floor{grid-template-columns:minmax(0,1fr)}
+  .court{--out:2.9rem;grid-template-rows:2.9rem repeat(3,minmax(5.2rem,auto)) 3.2rem}.heat.inside{grid-template-rows:0 repeat(3,minmax(5.2rem,auto)) 2.6rem}
+  .court .sq span{word-spacing:20rem}.status-bar img{width:2rem;height:2rem}
+  .keypad-top div{flex-basis:100%}.keypad-top .undo{flex:1 1 100%;justify-content:space-between}
+  .keys,.keys.with-court{grid-template-columns:minmax(0,1fr);margin-top:.6rem}
+  .pads{gap:.6rem .7rem}
+  .pads fieldset{grid-column:1/-1;gap:.3rem}.pads .half{grid-column:span 6}
+  .pads legend{font-size:1.0625rem;padding-bottom:.2rem}.pads legend small{font-size:.9rem}
+  .pads .key{min-height:4.9rem;border-width:2px;padding:.3rem 0}
+  .pads .key>span{font-size:1.0625rem}.pads .key small{font-size:.875rem;letter-spacing:-.02em}.pads [data-tap^=pass]>span{font-size:.95rem}.pads .key b{font-size:1.3rem;margin-top:.15rem}
+  .where{padding:.6rem}.where .court{--out:2.8rem;grid-template-rows:2.75rem repeat(3,minmax(4.2rem,auto)) 2.9rem}
+  .keypad:not(.asking) .where,.asking .pads,.asking .intro{display:none}
+  .after{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:23rem){.court,.where .court{--out:2.4rem}.where{padding:.3rem}.keypad{padding:.4rem}.where .court>*,.court>*,.pads [data-tap^=pass]>span{font-size:.875rem;padding-inline:0}.pads [data-tap^=pass]>span{letter-spacing:-.1em}.pads legend small{display:none}}
+@media (max-width:23rem){.court img{width:1rem;height:1rem}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="status-bar"><h1><picture><source media="(max-width:52rem)" srcset="icons/ball-16.svg"><img src="icons/ball.svg" alt=""></picture>VolleyStats</h1><nav class="strip" aria-label="Main"><a href="#home">Home</a><a href="#log">Log</a></nav></header>
+  <main>
+    <div data-view="home">
+      <section class="slab next" aria-labelledby="next">
+        <div><p class="signal">Next action</p>
+        <h2 id="next" tabindex="-1">Log your next session</h2>
+        <p id="cheer"></p></div>
+        <div class="actions"><a class="btn btn-main" href="#log">Start logging</a></div>
+      </section>
+      <details class="guide" data-guide="home" open>
+        <summary>How to read this page</summary>
+        <ol>
+          <li><span>Your skills come first. A bar past the white line means that skill is strong.</span></li>
+          <li><span>Your sessions come next, newest first. Tap one to open it.</span></li>
+          <li><span>Not sure what something means? Tap the ? beside it.</span></li>
+        </ol>
+      </details>
+      <section class="section" aria-labelledby="skills">
+        <div class="section-head"><h2 id="skills">Your skills</h2></div>
+        <div class="report" id="report"></div>
+        <ul class="skills" id="skill-list"></ul>
+      </section>
+      <section class="section" aria-labelledby="past">
+        <div class="section-head"><h2 id="past">Your sessions</h2></div>
+        <p class="lead">Each row shows what happened to every ball you attacked.</p>
+        <ul class="legend"><li><i class="good"></i>Kill: we score</li><li><i class="even"></i>In play: the rally goes on</li><li><i class="bad"></i>Error: they score</li></ul>
+        <div class="heads" id="heads"></div>
+        <div class="net" id="net"></div>
+        <button class="btn table-foot" type="button" id="more">Show all nine</button>
+      </section>
+      <section class="section" aria-labelledby="land">
+        <div class="section-head"><h2 id="land">Where attacks land</h2></div>
+        <p class="lead">This is the other team's side of the court. You are standing at the bottom, looking over the net.</p>
+        <div class="floor">
+          <div><div class="court heat" id="court"></div><p class="you">Your side</p></div>
+          <div>
+            <div class="strip" id="show" role="group" aria-label="Show on the court"><button type="button" data-show="kills" aria-pressed="true">Kills</button><button type="button" data-show="play" aria-pressed="false">In play</button><button type="button" data-show="errors" aria-pressed="false">Errors</button></div>
+            <p class="reading" id="reading" aria-live="polite"></p>
+            <dl class="finds" id="finds"></dl>
+            <p class="sample">These spots are made up. The app does not save them yet.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div data-view="log" hidden>
+      <details class="guide" data-guide="log" open>
+        <summary>How to log a session</summary>
+        <ol>
+          <li><span>Watch the rally. Wait until you touch the ball.</span></li>
+          <li><span>Tap the button that says what happened. One tap for each touch.</span></li>
+          <li><span>Tapped the wrong one? Press Undo. Save when you are done.</span></li>
+        </ol>
+      </details>
+      <details class="setup" data-setup></details>
+      <div class="which"><span>Which set?</span><div class="strip sets" data-sets></div></div>
+      <section class="slab keypad" aria-labelledby="tap">
+        <div class="keypad-top"><div class="intro"><h2 id="tap" tabindex="-1">Tap what happened</h2><p>Only your own touches. The numbers count this set.</p></div><div class="undo"><p>Last: <span data-last></span></p><button class="btn btn-main" type="button" data-undo>Undo</button></div></div>
+        <div class="keys" id="keys">
+          <div class="pads" id="pads"></div>
+          <div class="where" id="where"><div class="where-top"><div><h3 id="ask-title"></h3><p id="ask-hint"></p></div><button class="btn" type="button" id="skip">Skip</button></div><div class="court" id="spots"></div></div>
+        </div>
+      </section>
+      <div class="extra" id="extra"><label class="check"><input type="checkbox" id="ask"><span>Ask where attacks land</span></label></div>
+      <div class="after">
+        <section class="section" aria-labelledby="sofar">
+          <div class="section-head"><h2 id="sofar">This session so far</h2></div>
+          <dl class="tally"><div><dt id="score-label">Attack score</dt><dd data-eff></dd></div><div><dt>Balls attacked</dt><dd data-attempts></dd></div><div><dt>Kills</dt><dd data-kills></dd></div><div><dt>Errors</dt><dd data-errors></dd></div></dl>
+        </section>
+        <section class="section" aria-labelledby="trail-title">
+          <div class="section-head"><h2 id="trail-title">Last five touches</h2></div>
+          <ol class="log" id="trail"></ol>
+        </section>
+      </div>
+      <div class="actions"><button class="pill" type="button" data-save>Save session</button></div>
+      <p id="status" role="status"></p>
+    </div>
+  </main>
+  <footer><a href="index.html">Back to all drafts</a><span>Sample season, not your real numbers.</span></footer>
+</div>
+<script src="shared.js"></script>
+<script>
+const MARK = '<img src="icons/ball-16.svg" alt="">';
+const attack = allSkills[0];
+
+const TIPS = {
+  Attack: ['Attack score', 'How much your hitting helps. Kills count for you, errors count against you.', `Yours: ${attack.parts[0][1]} kills + ${allSkills[1].parts[0][1]} blocks - ${attack.parts[2][1]} errors, out of ${attack.total} attacks.`, 'Strong is 30% or more. Coaches call it efficiency.'],
+  Block: ['Block score', 'How often your blocks help more than they hurt. Good blocks count for you, errors count against you.', '60% or more is strong. Under 40% needs work.'],
+  Pass: ['Pass score', 'How many of your passes were good or perfect, so your setter could choose who to set.', '50% or more is strong. Under 35% needs work.'],
+  Dig: ['Dig score', 'How often you kept their hits off the floor. Digs count for you, misses count against you.', '60% or more is strong. Under 40% needs work.'],
+  logAttack: ['Attack', 'Any ball you send over to score: a spike, a tip or a roll shot.', 'Kill: they could not return it. In play: they kept it up. Error: it went out, into the net, or was blocked back down.'],
+  logBlock: ['Block', 'You jumped at the net and touched their hit.', 'Block: it dropped on their side. Error: you touched the net, or it went out off your hands.'],
+  logDig: ['Dig', 'Their hit came at you and you tried to keep it off the floor.', 'Dig: your team could play it. Miss: it hit the floor or flew away.'],
+  logPass: ['Pass', 'You received their serve. Rate how easy you made it for your setter.', 'Perfect (a 4): the setter did not move. Good (3): a few steps. OK (2): one choice left. Poor (1): a scramble. Miss (0): they scored.'],
+  spots: ['Where attacks land', 'After each attack, you tap the spot on the court where the ball came down. It fills in the court on your home page.', 'It adds one tap to every attack, so leave it off if you are logging live.'],
+};
+const tip = (id, label) => `<button class="tip" type="button" interestfor="tip-${id}" popovertarget="tip-${id}" popovertargetaction="show" aria-expanded="false" aria-label="${label}"></button><span class="tipbox" id="tip-${id}" popover>${`<strong>${TIPS[id][0]}</strong>`}${TIPS[id].slice(1).map((line) => `<span>${line}</span>`).join('')}</span>`;
+document.addEventListener('toggle', (e) => {
+  if (!e.target.matches?.('.tipbox')) return;
+  const open = e.newState === 'open';
+  const button = $(`[popovertarget="${e.target.id}"]`);
+  button.setAttribute('aria-expanded', open);
+  if (open && !CSS.supports('position-area: bottom')) {
+    const at = button.getBoundingClientRect();
+    const box = e.target.getBoundingClientRect();
+    e.target.style.left = `${Math.max(12, Math.min(at.left, innerWidth - box.width - 12))}px`;
+    e.target.style.top = `${at.bottom + box.height + 12 < innerHeight ? at.bottom : Math.max(12, at.top - box.height - 12)}px`;
+  }
+}, true);
+
+$$('[data-guide]').forEach((el) => {
+  const key = `vs_draft_guide_${el.dataset.guide}`;
+  try { el.open = localStorage.getItem(key) !== 'closed'; } catch {}
+  el.addEventListener('toggle', () => { try { localStorage.setItem(key, el.open ? 'open' : 'closed'); } catch {} });
+});
+
+$('#cheer').textContent = rising
+  ? `Your attack score went up three sessions in a row, to ${pct(recent.at(-1))}. Keep it going.`
+  : `Your last attack score was ${pct(recent.at(-1))}.`;
+
+const WHAT = { Attack: 'Hitting to score', Block: 'Stopping hits at net', Pass: 'Receiving serves', Dig: 'Saving hard hits' };
+const strong = allSkills.filter((s) => s.value >= s.strong);
+const closest = allSkills.filter((s) => s.value !== null && s.value < s.strong).sort((a, b) => (a.strong - a.value) - (b.strong - b.value))[0];
+const mood = strong.length > 2 ? 'cheer' : strong.length ? 'idle' : 'oops';
+$('#report').innerHTML = `<img src="icons/buddy-${mood}.svg" alt=""><p><strong>${strong.length} of ${allSkills.length} are strong</strong><span>${closest ? `${closest.name} is ${((closest.strong - closest.value) * 100).toFixed(1)} points short of strong.` : 'Every skill is past its white line.'}</span></p>`;
+$('#skill-list').innerHTML = allSkills.map((s) => `<li>
+  <div><h3>${s.name} ${tip(s.name, `What does the ${s.name.toLowerCase()} score mean?`)}</h3><small>${WHAT[s.name]}</small></div>
+  <div class="scale" style="--goal:${s.strong * 100}%"><div class="meter" style="--at:${s.value * 100}%"></div></div>
+  <span class="score">${pct(s.value)}</span>
+  <span class="word${{ OK: ' is-ok', 'Needs work': ' is-weak' }[s.word] || ''}">${s.word}</span></li>`).join('');
+
+const again = (id, place, label) => tip(id, label).replaceAll(`tip-${id}`, `tip-${id}-${place}`);
+$('#heads').innerHTML = `<span>Attack score</span>${again('Attack', 'heads', 'What does the attack score mean?')}`;
+let all = false;
+function drawSessions() {
+  $('#net').innerHTML = [...sessions].reverse().slice(0, all ? sessions.length : 5).map((s) => `<details><summary>
+    <span>${s.name}<small>${day(s.date)}, ${s.sets} sets</small></span>
+    <span class="bar">${[['good', s.t.kills, 'kills'], ['even', s.t.continuedPlus, 'in play'], ['bad', s.t.errors, 'errors']].map(([tone, n, word]) => `<i class="${tone}" style="--n:${n}">${n}<span class="spoken"> ${word}</span></i>`).join('')}</span>
+    <span class="score">${pct(s.skills[0].value)}</span></summary>
+    <dl class="more">${s.skills.map((k) => `<div><dt>${k.name}</dt><dd>${k.value === null ? 'Not tracked' : `${pct(k.value)}, ${k.word === 'OK' ? 'OK' : k.word.toLowerCase()}`}</dd></div>`).join('')}</dl></details>`).join('');
+  $('#more').textContent = all ? 'Show the latest five' : 'Show all nine';
+}
+$('#more').addEventListener('click', () => { all = !all; drawSessions(); });
+drawSessions();
+
+const SPOTS = { 0: 'Deep left', 1: 'Deep middle', 2: 'Deep right', 3: 'Mid left', 4: 'Centre', 5: 'Mid right', 6: 'Short left', 7: 'Short middle', 8: 'Short right', long: 'Out long', left: 'Out left', right: 'Out right', net: 'In the net', block: 'Blocked' };
+const IN = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const MISS = ['net', 'block', 'left', 'right', 'long'];
+const LANDED = {
+  kills: { 0: 46, 1: 12, 2: 38, 3: 24, 4: 9, 5: 21, 6: 20, 7: 18, 8: 22 },
+  play: { 0: 31, 1: 48, 2: 34, 3: 36, 4: 52, 5: 35, 6: 15, 7: 14, 8: 16 },
+  errors: { net: 22, block: 11, left: 6, right: 9, long: 10 },
+};
+const READING = {
+  kills: 'Kills: where you scored. The number is how many, and brighter means more.',
+  play: 'In play: where they kept the ball up. Brighter means they did it more.',
+  errors: 'Errors: where your misses went. Brighter means more of them.',
+};
+const placed = (key) => (key < 9 ? ` style="grid-area:${Math.floor(key / 3) + 2}/${(key % 3) + 2}"` : '');
+const court = (cell) => Object.keys(SPOTS).map(cell).join('') + '<i class="paint" aria-hidden="true"></i>';
+const balls = (k) => LANDED.kills[k] + LANDED.play[k];
+const rate = (k) => LANDED.kills[k] / balls(k);
+const byRate = [...IN].sort((a, b) => rate(b) - rate(a));
+const prime = byRate[0];
+const worst = byRate.at(-1);
+const slip = [...MISS].sort((a, b) => LANDED.errors[b] - LANDED.errors[a])[0];
+
+function heat(show) {
+  const tone = { kills: ['--action', '#000'], play: ['--volt', '#fff'], errors: ['--hot', '#000'] }[show];
+  const top = Math.max(...Object.values(LANDED[show]));
+  $('#court').style.cssText = `--tone:var(${tone[0]});--on:${tone[1]}`;
+  const inside = show !== 'errors';
+  $('#court').classList.toggle('inside', inside);
+  $('#court').innerHTML = court((k) => {
+    const n = LANDED[show][k] || 0;
+    const level = n ? [25, 45, 70, 100][Math.min(3, Math.floor((n / top) * 4))] : 0;
+    const spot = k < 9 ? `grid-area:${Math.floor(k / 3) + 2}/${(k % 3) + 2};` : '';
+    const mark = +k === prime && show === 'kills' ? MARK : '';
+    const names = [k < 9 ? 'sq' : '', n || (inside && k === 'net') ? '' : 'idle', level === 100 || (level === 70 && show === 'kills') ? 'hot' : ''].join(' ');
+    return `<div data-at="${k}" class="${names}" style="${spot}--heat:${level}">${n ? `<b>${mark}${n}</b>` : ''}<span>${inside && k === 'net' ? 'The net' : SPOTS[k]}</span></div>`;
+  });
+  $('#reading').textContent = READING[show];
+  $$('[data-show]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === show));
+}
+$('#show').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) heat(b.dataset.show); });
+heat('kills');
+$('#finds').innerHTML = [
+  ['Aim here', SPOTS[prime], `${LANDED.kills[prime]} of your ${balls(prime)} attacks there scored.`],
+  ['Avoid this spot', SPOTS[worst], `They kept up ${LANDED.play[worst]} of your ${balls(worst)} attacks there.`],
+  ['Fix this first', SPOTS[slip], `${LANDED.errors[slip]} of your ${attack.parts[2][1]} errors went here.`],
+].map(([label, name, why]) => `<div><dt>${label}</dt><dd>${name}</dd><dd>${why}</dd></div>`).join('');
+
+const WORDS = {
+  standard: {
+    kills: ['Kill', 'we score', 'Kill'], continuedPlus: ['In play', 'rally goes on', 'Attack in play'], errors: ['Error', 'they score', 'Attack error'],
+    blockKills: ['Block', 'we score', 'Block'], blockErrors: ['Error', 'they score', 'Block error'],
+    digs: ['Dig', 'kept it up', 'Dig'], digErrors: ['Miss', 'they score', 'Missed dig'],
+    pass4: ['Perfect', '', 'Perfect pass'], pass3: ['Good', '', 'Good pass'], pass2: ['OK', '', 'OK pass'], pass1: ['Poor', '', 'Poor pass'], pass0: ['Miss', '', 'Missed pass'],
+  },
+  detail: {
+    continuedPlus: ['In play', 'good for us', 'Attack in play, good for us'], continuedMinus: ['In play', 'good for them', 'Attack in play, good for them'],
+    blockPlus: ['Touch', 'good for us', 'Block touch, good for us'], blockMinus: ['Touch', 'good for them', 'Block touch, good for them'],
+    digPlus: ['Perfect', 'easy to set', 'Perfect dig'],
+  },
+};
+WORDS.detail = { ...WORDS.standard, ...WORDS.detail };
+WORDS.standard = { ...WORDS.detail, ...WORDS.standard };
+Object.keys(TOUCH).forEach((mode) => Object.keys(TOUCH[mode]).forEach((key) => { TOUCH[mode][key].label = WORDS[mode][key][2]; }));
+const SIDE = { Attack: 'your hits', Block: 'at net', Dig: 'their hits', Pass: 'their serves' };
+const RESULT = { kills: 'kill', continuedPlus: 'play', continuedMinus: 'play', errors: 'miss' };
+$('#score-label').insertAdjacentHTML('beforeend', ` ${again('Attack', 'log', 'What does the attack score mean?')}`);
+$('#extra').insertAdjacentHTML('beforeend', tip('spots', 'What does this do?'));
+
+let ready = false;
+const log = startLog((log, rebuild) => {
+  if (!ready) log.taps.forEach((t, i) => { if (RESULT[t.key]) t.spot = RESULT[t.key] === 'miss' ? MISS[i % 5] : [0, 2, 4, 0, 8, 1, 5][i % 7]; });
+  ready = true;
+  const words = WORDS[log.detail ? 'detail' : 'standard'];
+  if (rebuild) {
+    const groups = ['Attack', 'Block', 'Dig', 'Pass'].map((name) => log.groups().find((g) => g.name === name)).filter(Boolean);
+    $('#pads').innerHTML = groups.map((g) => `<fieldset${g.pads.length < 3 && groups.length > 2 ? ' class="half"' : ''}><legend>${g.name}<small>${SIDE[g.name]}</small>${tip(`log${g.name}`, `What counts as ${g.name === 'Attack' ? 'an' : 'a'} ${g.name.toLowerCase()}?`)}</legend>${g.pads.map(([key, , tone]) => `<button type="button" class="key ${tone}" data-tap="${key}"><span>${words[key][0]}</span>${words[key][1] && `<small>${words[key][1]}</small>`}<b data-count="${key}"></b></button>`).join('')}</fieldset>`).join('');
+  }
+  const last = log.last();
+  const kind = last && RESULT[last.key];
+  const on = $('#ask').checked;
+  const asking = Boolean(on && kind && last.spot === undefined && !last.skip);
+  $('.keypad').classList.toggle('asking', asking);
+  $('#keys').classList.toggle('with-court', on);
+  $('#where').hidden = !on;
+  $('#skip').hidden = !asking;
+  $('#ask-title').textContent = !asking ? 'Where your attacks landed' : kind === 'miss' ? 'Where did it go?' : 'Where did it land?';
+  $('#ask-hint').textContent = asking ? 'Tap a lit spot. You are at the bottom.' : '';
+  $('#spots').classList.toggle('miss', kind === 'miss');
+  $('#spots').innerHTML = court((k) => {
+    const n = log.taps.filter((t) => String(t.spot) === k).length;
+    const open = asking && (kind === 'miss') === MISS.includes(k);
+    return `<button type="button" data-at="${k}" data-spot="${k}" class="${k < 9 ? 'sq' : ''}"${placed(k)}${open ? '' : ' disabled'}>${n && !asking ? `<b>${last && String(last.spot) === k ? MARK : ''}${n}</b>` : ''}<span>${SPOTS[k]}</span></button>`;
+  });
+  $('#trail').innerHTML = log.taps.slice(-5).reverse().map((t, i) => {
+    const { label, tone } = log.touch(t.key);
+    return `<li data-n="${log.taps.length - i}"${tone === 'good' ? ' class="is-good"' : tone === 'bad' ? ' class="is-warning"' : ''}>${label}<span>Set ${t.set}</span></li>`;
+  }).join('') || '<li data-n="0">Nothing yet. Tap a button above.</li>';
+});
+$('#ask').addEventListener('change', () => { log.taps.filter((t) => t.spot === undefined).forEach((t) => { t.skip = true; }); log.refresh(); });
+
+function settle(next) {
+  if (!document.activeElement || document.activeElement === document.body || !document.activeElement.getClientRects().length) $(next)?.focus({ preventScroll: true });
+}
+function answer(change) {
+  const last = log.last();
+  Object.assign(last, change);
+  log.refresh();
+  log.say(change.skip ? `${log.touch(last.key).label} saved without a spot.` : `${log.touch(last.key).label}, ${SPOTS[last.spot].toLowerCase()}.`);
+  settle(`[data-tap=${last.key}]`);
+}
+$('#spots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) answer({ spot: b.dataset.spot }); });
+$('#skip').addEventListener('click', () => answer({ skip: true }));
+$('#pads').addEventListener('click', (e) => { if (e.target.closest('[data-tap]')) setTimeout(() => settle('#spots button:not(:disabled)')); });
+showView();
+</script>
+</body>
+</html>

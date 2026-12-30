@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VolleyStats draft: The mix</title>
+<link rel="icon" href="icons/ball-16.svg" type="image/svg+xml">
+<link rel="stylesheet" href="terminal.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+:root{--void:#02040f;--plate:#0d1230;--rule:#333c69;--dim:#a9b0cd;--action:#ffd21f;--volt:#2346c8}
+.page{max-width:74rem;padding-inline:clamp(1rem,5vw,3rem)}
+.lead{color:var(--dim);max-width:62ch;margin:-.25rem 0 1.25rem}
+.status-bar{border:0;padding-bottom:0}
+.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:1rem;border-bottom:3px solid var(--action)}
+.tabs a{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem 1rem;padding:.8rem 1.1rem;border:1px solid var(--action);border-bottom:0;color:var(--action);text-decoration:none}
+.tabs b{font:400 1.7rem/1.15 var(--title);text-transform:uppercase}
+.tabs span{color:var(--bone)}
+.tabs a:not([aria-current]):hover{background:var(--bone);color:#000}.tabs a:hover span{color:#000}
+.tabs [aria-current]{background:var(--action);color:#000}.tabs [aria-current] span{color:#000}
+
+.tip{display:inline-grid;place-items:center;width:2.75rem;height:2.75rem;margin:-.75rem -.4rem;padding:0;border:0;background:none;color:inherit;vertical-align:middle;flex:none}
+.tip::before{content:"?";display:grid;place-items:center;width:1.6rem;height:1.6rem;border:1px solid currentColor;font:400 1.0625rem/1 var(--body)}
+.tip:hover::before,.tip[aria-expanded=true]::before{background:var(--bone);color:#000;border-color:var(--bone)}
+.tipbox{width:min(22rem,calc(100vw - 1.5rem));inset:auto;margin:.4rem 0;padding:1rem 1.1rem;border:3px solid #000;background:var(--bone);color:#000;font:400 1.0625rem/1.45 var(--body);text-align:left;text-transform:none;letter-spacing:0;word-spacing:0;white-space:normal;position-area:bottom;position-try-fallbacks:flip-block}
+.tipbox strong{display:block;font:400 1.2rem/1.25 var(--title);text-transform:uppercase;margin-bottom:.4rem}
+.tipbox span{display:block}.tipbox span+span{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed #000}
+
+.report{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:1.25rem;align-items:center;margin-bottom:1.5rem}
+.report img{width:6rem;height:6rem;image-rendering:pixelated}
+.report strong{display:block;font:400 1.7rem/1.2 var(--title);text-transform:uppercase}
+.report span{color:var(--dim)}
+.skills{list-style:none;padding:0;border-top:1px solid var(--rule)}
+.skills li{display:grid;grid-template-columns:9rem minmax(0,1fr) 5.5rem 6rem;gap:1rem;align-items:center;padding:.9rem 0;border-bottom:1px solid var(--rule)}
+.skills h3{font:inherit;display:flex;align-items:center;gap:.4rem}
+.skills .score{font:400 1.35rem/1.2 var(--title);text-align:right}
+.skills .word{color:var(--action)}
+.skills .is-ok{color:var(--bone)}
+.skills .is-weak{background:var(--hot);color:#000;justify-self:start;padding:0 .4rem}
+.scale{position:relative}
+.scale::after{content:"";position:absolute;left:var(--goal);top:-.35rem;bottom:-.35rem;width:3px;background:var(--bone)}
+.scale .meter{height:1.5rem}
+.legend{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:.4rem .7rem;list-style:none;padding:0;margin:0 0 1.25rem}
+.legend li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;line-height:1.3}
+.legend i{width:1rem;height:1rem;background:var(--tone)}
+.legend span{color:var(--dim);padding-left:.5rem}
+.net{border-top:3px solid var(--bone);border-bottom:1px solid var(--rule)}
+.net details+details{border-top:1px solid var(--rule)}
+.net summary{display:grid;grid-template-columns:15rem minmax(0,1fr) 5.5rem 1.2rem;gap:1rem;align-items:center;padding:.8rem 0;cursor:pointer;list-style:none}
+.net summary::-webkit-details-marker{display:none}
+.net summary::after{content:"+" / "";font:400 1.4rem/1 var(--title);color:var(--action)}
+.net [open] summary::after{content:"-" / ""}
+.net summary:hover{background:var(--plate)}
+.net small{display:block;font-size:1rem;color:var(--dim)}
+.net .score{font:400 1.35rem/1.2 var(--title);text-align:right}
+.bar{display:flex;gap:2px;height:2.6rem}
+.bar i{flex:var(--n) 1 0;min-width:1.7rem;display:grid;place-items:center;font:400 1.1rem/1 var(--title);background:var(--tone)}
+.good{--tone:var(--action);color:#000}.even{--tone:var(--volt);color:#fff}.bad{--tone:var(--hot);color:#000}
+.more{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem 1.5rem;padding:.25rem 0 1.1rem;margin:0}
+.more dt{color:var(--dim)}
+.table-foot{margin-top:1.1rem}
+.heads{text-align:right;padding:0 2.2rem .4rem 0;color:var(--dim)}
+
+.floor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.5rem clamp(2rem,5vw,4rem);align-items:start}
+.court{--out:3.6rem;display:grid;grid-template-columns:var(--out) repeat(3,minmax(0,1fr)) var(--out);grid-template-rows:2.9rem repeat(3,minmax(6rem,auto)) 3.2rem;gap:2px}
+.court>*{min-width:0;display:grid;place-content:center;justify-items:center;text-align:center;line-height:1.15;padding:.2rem;border:0;background:var(--plate);color:var(--bone);position:relative}
+.court b{display:flex;align-items:center;gap:.3rem;font:400 1.7rem/1.1 var(--title)}
+.court img{width:2rem;height:2rem;image-rendering:pixelated}
+.court [data-at=long]{grid-area:1/1/2/-1;grid-auto-flow:column;gap:.8rem;align-items:center}
+.court [data-at=left]{grid-area:2/1/5/2}.court [data-at=right]{grid-area:2/5/5/6}
+.court [data-at=net]{grid-area:5/1/6/4}.court [data-at=block]{grid-area:5/4/6/-1}
+.court [data-at=net],.court [data-at=block]{grid-auto-flow:column;gap:.7rem;align-items:center;border-top:.4rem solid var(--bone)}
+.court .paint{grid-area:2/2/5/5;pointer-events:none;background:linear-gradient(var(--bone),var(--bone)) 0 66.66%/100% 4px no-repeat;border:4px solid var(--bone);z-index:1;padding:0}
+.find h3{font:400 1.35rem/1.2 var(--title);text-transform:uppercase;color:var(--action);border-bottom:3px solid;padding-bottom:.3rem;margin-bottom:.6rem}.find.fix h3{color:var(--hot)}
+.spot{font-size:1.5rem;line-height:1.3}
+.why{color:var(--dim);margin-bottom:1.25rem}
+.map{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:4px}
+.map th{font-weight:400;color:var(--dim);padding:.2rem 0}.map th:first-child,.map td:first-child{width:3.6rem;text-align:left}
+.map td{height:5rem;text-align:center;font:400 1.9rem/1 var(--title)}
+.map thead td{height:auto}
+.map img{width:2rem;height:2rem;image-rendering:pixelated;vertical-align:-.3rem;margin-right:.35rem}
+.hot{--tone:var(--action);--on:#000}.warm{--tone:var(--volt);--on:#fff}.cool{--tone:#18204a;--on:var(--bone)}
+.map .hot,.map .warm,.map .cool{background:var(--tone);color:var(--on)}
+.net-line{border-top:.35rem solid var(--bone);margin:.2rem 4px 1.25rem calc(3.6rem + 4px);padding-top:.3rem;text-align:center;color:var(--dim)}
+.misses{list-style:none;margin:0;padding:0}
+.misses li{display:grid;grid-template-columns:6.5rem minmax(0,1fr) 2.2rem;gap:.9rem;align-items:center;padding:.6rem 0}
+.misses i{height:1.9rem;width:var(--at);background:#7a2a26}
+.misses b{font:400 1.35rem/1 var(--title);text-align:right}
+.misses li:first-child i{background:var(--hot)}
+.sample{color:var(--dim);margin-top:1.6rem}
+
+.which{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:1rem 0}
+.which .sets{margin:0}
+.keypad-top{align-items:flex-start}
+.keypad-top div{flex:1 1 20rem}
+.keypad-top .undo{flex:0 0 auto;display:flex;align-items:center;gap:1rem}
+.keys{display:grid;gap:1.75rem;margin-top:1.1rem}
+.keys.with-court{grid-template-columns:minmax(0,1fr) 23rem}
+.pads{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:1rem 1.5rem;align-content:start}
+.pads fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.4rem;grid-column:span 6}
+.pads legend{padding:0 0 .35rem;font-size:1.2rem}
+.pads legend{white-space:nowrap}.pads legend small{font-size:1rem;margin:0 .5rem 0 .4rem}
+.pads .key{border:3px solid #000;background:var(--action);color:#000;padding:.55rem .2rem;min-height:7rem;line-height:1.15;touch-action:manipulation;display:grid;align-content:center;justify-items:center}
+.pads .key>span{font-size:1.35rem}
+.pads .key small{font-size:1rem}
+@media (min-width:52.01rem){.with-court .pads fieldset{grid-column:1/-1}.with-court .pads .half{grid-column:span 6}}
+@media (max-width:72rem){.pads [data-tap^=pass]>span{font-size:1.0625rem}.keys.with-court{grid-template-columns:minmax(0,1fr)}.with-court .where{max-width:30rem}}
+.pads .key b{font:400 1.7rem/1.1 var(--title);margin-top:.35rem}
+.pads .good{background:#000;color:var(--action)}
+.pads .bad{background:var(--hot);color:#000}
+.pads .key:hover{background:var(--bone);color:#000}
+.where{background:var(--void);color:var(--bone);padding:.9rem}
+.where-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.7rem;min-height:3.2rem}
+.where h3{font:400 1.25rem/1.25 var(--title);text-transform:uppercase}
+.where .btn{color:var(--bone);border-color:var(--dim)}
+.where .court{--out:3.1rem;grid-template-rows:2.75rem repeat(3,minmax(5rem,auto)) 2.9rem}
+.where .court b{font-size:1.3rem}
+.where .sq span{word-spacing:20rem}
+.where .court button:disabled{opacity:1;cursor:default;color:var(--dim)}
+.where .court button:not(:disabled){background:var(--action);color:#000;touch-action:manipulation}
+.where .court.miss button:not(:disabled){background:var(--hot)}
+.where .court button:not(:disabled):hover{background:var(--bone)}
+.where :focus-visible{outline-color:var(--ice);z-index:3}
+.setup .note{display:block;color:var(--dim);margin:.15rem 0 .7rem 2.3rem}
+.finish{display:flex;flex-wrap:wrap;align-items:end;gap:1.25rem 3rem;margin-top:1.75rem}
+.finish .tally{display:flex;flex-wrap:wrap;gap:1rem 3rem;margin:0}
+.finish>p{align-self:center;color:var(--dim)}
+.finish .btn{margin-left:auto;border-color:var(--bone)}
+
+@media (max-width:52rem){
+  .tabs{margin-top:.8rem}.tabs a{display:grid;padding:.55rem .75rem}.tabs b{font-size:1.35rem}
+  .report{grid-template-columns:4rem minmax(0,1fr);gap:1rem}.report img{width:4rem;height:4rem}.report strong{font-size:1.2rem}
+  .skills li{grid-template-columns:minmax(0,1fr) auto 3.4rem;gap:.6rem .8rem;padding:.8rem 0}.skills .word{text-align:right;line-height:1.1}.skills .scale{grid-column:1/-1;grid-row:2}
+  .net summary{grid-template-columns:minmax(0,1fr) auto 1rem;gap:.35rem .75rem;padding:.8rem 0}
+  .net summary .bar{grid-column:1/-1;grid-row:2}
+  .more{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .floor{grid-template-columns:minmax(0,1fr)}
+  .court{--out:2.9rem;grid-template-rows:2.9rem repeat(3,minmax(5.2rem,auto)) 3.2rem}
+  .map tbody td{height:4.2rem;font-size:1.6rem}.map img{width:1.5rem;height:1.5rem}.status-bar img{width:2rem;height:2rem}
+  .keypad-top div{flex-basis:100%}.keypad-top .undo{flex:1 1 100%;justify-content:space-between}
+  .keys,.keys.with-court{grid-template-columns:minmax(0,1fr);margin-top:.6rem}
+  .pads{gap:.6rem .7rem}
+  .pads fieldset{grid-column:1/-1;gap:.3rem}.pads .half{grid-column:span 6}
+  .pads legend{font-size:1.0625rem;padding-bottom:.2rem}.pads legend small{font-size:.9rem}
+  .pads .key{min-height:4.9rem;border-width:2px;padding:.3rem 0}
+  .pads .key>span{font-size:1.0625rem}.pads .key small{font-size:.875rem;letter-spacing:-.02em}.pads [data-tap^=pass]>span{font-size:.95rem}.pads .key b{font-size:1.3rem;margin-top:.15rem}
+  .where{padding:.6rem}.where .court{--out:2.8rem;grid-template-rows:2.75rem repeat(3,minmax(4.2rem,auto)) 2.9rem}
+  .keypad:not(.asking) .where,.asking .pads,.asking .intro{display:none}
+  .heads{padding-right:1.75rem}
+  .pads .half small{letter-spacing:-.08em}
+  .finish{gap:.6rem 1rem}.finish>p{width:100%}.finish .tally{gap:1rem 1.75rem}.finish .btn{margin:.7rem 0 0;width:100%}
+}
+@media (max-width:23rem){.tabs a{padding-inline:.45rem}.tabs span{font-size:.875rem;letter-spacing:-.03em}.keypad-top h2{font-size:1.35rem}.court,.where .court{--out:2.4rem}.where{padding:.3rem}.keypad{padding:.4rem}.where .court>*,.court>*,.pads [data-tap^=pass]>span{font-size:.875rem;padding-inline:0}.pads [data-tap^=pass]>span{letter-spacing:-.1em}.pads legend small{display:none}.court img,.map img{width:1rem;height:1rem}.finish .tally{gap:1rem}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="status-bar"><h1><picture><source media="(max-width:52rem)" srcset="icons/ball-16.svg"><img src="icons/ball.svg" alt=""></picture>VolleyStats</h1></header>
+  <nav class="tabs" aria-label="Main"><a href="#home"><b>Home</b><span>See your stats</span></a><a href="#log"><b>Log</b><span>Record a session</span></a></nav>
+  <main>
+    <div data-view="home">
+      <section class="section" aria-labelledby="skills">
+        <div class="section-head"><h2 id="skills" tabindex="-1">Your skills</h2></div>
+        <div class="report" id="report"></div>
+        <ul class="skills" id="skill-list"></ul>
+      </section>
+      <section class="section" aria-labelledby="past">
+        <div class="section-head"><h2 id="past">Your sessions</h2></div>
+        <p class="lead">Every ball you attacked. Tap a session for more.</p>
+        <ul class="legend"><li><i class="good"></i>Kill<span>we scored</span></li><li><i class="even"></i>In play<span>rally went on</span></li><li><i class="bad"></i>Error<span>they scored</span></li></ul>
+        <p class="heads" aria-hidden="true">Attack score</p>
+        <div class="net" id="net"></div>
+        <button class="btn table-foot" type="button" id="more">Show all nine</button>
+      </section>
+      <section class="section" aria-labelledby="land">
+        <div class="section-head"><h2 id="land">Heat Map</h2></div>
+        <p class="lead">Where your attacks landed on the other team's side.</p>
+        <div class="floor">
+          <div class="find">
+            <h3>Aim here</h3>
+            <p class="spot" id="aim"></p><p class="why" id="aim-why"></p>
+            <table class="map" id="map"></table>
+            <p class="net-line">Net</p>
+            <ul class="legend" id="heat-key"></ul>
+          </div>
+          <div class="find fix">
+            <h3>Fix this first</h3>
+            <p class="spot" id="slip"></p><p class="why" id="slip-why"></p>
+            <ul class="misses" id="misses"></ul>
+          </div>
+        </div>
+        <p class="sample">Made-up spots, until the app can save them.</p>
+      </section>
+    </div>
+
+    <div data-view="log" hidden>
+      <details class="setup" data-setup></details>
+      <div class="which"><span>Which set?</span><div class="strip sets" data-sets></div></div>
+      <section class="slab keypad" aria-labelledby="tap">
+        <div class="keypad-top"><div class="intro"><h2 id="tap" tabindex="-1">Tap what happened</h2><p>One tap for every ball you touch.</p></div><div class="undo"><p>Last: <span data-last></span></p><button class="btn btn-main" type="button" data-undo>Undo</button></div></div>
+        <div class="keys" id="keys">
+          <div class="pads" id="pads"></div>
+          <div class="where" id="where"><div class="where-top"><div><h3 id="ask-title"></h3><p id="ask-hint"></p></div><button class="btn" type="button" id="skip">Skip</button></div><div class="court" id="spots"></div></div>
+        </div>
+      </section>
+      <div class="finish">
+        <p>All sets so far</p>
+        <dl class="tally" aria-label="All sets so far"><div><dt>Attack score</dt><dd data-eff></dd></div><div><dt>Kills</dt><dd data-kills></dd></div><div><dt>Errors</dt><dd data-errors></dd></div></dl>
+        <button class="btn" type="button" data-save>Save session</button>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+  </main>
+  <footer><a href="index.html">Back to all drafts</a><span>Sample season, not your real numbers.</span></footer>
+</div>
+<script src="shared.js"></script>
+<script src="mix.js"></script>
+</body>
+</html>

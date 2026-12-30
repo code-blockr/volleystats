@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try { document.querySelector('meta[name=color-scheme]').content = localStorage.getItem('vs_color_scheme') || 'light dark'; } catch {}</script>
+<title>VolleyStats draft: Fresh</title>
+<link rel="icon" href="icons/volleyball.png" type="image/png">
+<link rel="stylesheet" href="fresh.css">
+</head>
+<body>
+<div class="page">
+  <header class="status-bar"><h1><img src="icons/volleyball.png" alt="">VolleyStats</h1><div class="theme" role="group" aria-label="Light or dark colours"><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div></header>
+  <nav class="tabs" aria-label="Main"><a href="#home"><b>Home</b><span>Your stats</span></a><a href="#log"><b>Log</b><span>New session</span></a><a href="#history"><b>History</b><span>Past sessions</span></a></nav>
+  <main>
+    <div data-view="home">
+      <section class="section" aria-labelledby="skills">
+        <div class="section-head"><h2 id="skills" tabindex="-1">Your skills</h2><p class="hint">tap to expand each skill</p></div>
+        <div class="report" id="report"></div>
+        <ul class="skills" id="skill-list"></ul>
+      </section>
+      <section class="section" aria-labelledby="past">
+        <div class="section-head"><h2 id="past">Latest sessions</h2><p class="hint">tap to expand each session</p></div>
+        <p class="lead">Every ball you attacked.</p>
+        <ul class="legend"><li><i class="good"></i>Kill<span>we scored</span></li><li><i class="even"></i>In play<span>rally went on</span></li><li><i class="bad"></i>Error<span>they scored</span></li></ul>
+        <p class="heads" aria-hidden="true">Attack score</p>
+        <div class="net" id="net"></div>
+        <a class="btn table-foot" href="#history">See all sessions</a>
+      </section>
+      <section class="section" aria-labelledby="land">
+        <div class="section-head"><h2 id="land">Heat Map</h2></div>
+        <p class="lead">Where your attacks went, seen from your side of the net. Inside the line, we scored. Outside it, they scored.</p>
+        <div id="heat-map">
+        <div class="heat">
+          <ul class="map" id="map"></ul>
+          <ul class="legend" id="heat-key"></ul>
+        </div>
+        <div class="find" id="aim-box">
+          <h3>Aim here</h3>
+          <p class="spot" id="aim"></p><p class="why" id="aim-why"></p>
+        </div>
+        <div class="find" id="slip-box">
+          <h3>Fix this first</h3>
+          <p class="spot" id="slip"></p><p class="why" id="slip-why"></p>
+        </div>
+        </div>
+        <div class="sample"><b>Note</b><p id="map-from"></p><p>This sample season has made-up spots. Any you add are counted too.</p></div>
+      </section>
+    </div>
+
+    <div data-view="log" hidden>
+      <header class="now">
+        <div><h2 id="now-title" tabindex="-1"></h2><p id="now-facts"></p></div>
+        <button class="btn" type="button" id="edit">Edit game</button>
+      </header>
+      <div class="unfinished" id="unfinished"><p><b id="unfinished-name"></b><span id="unfinished-facts"></span></p><button class="btn btn-main" type="button" id="continue">Continue game</button></div>
+      <p class="setup-note" id="setup-note"></p>
+      <form class="setup" id="setup" hidden>
+        <div class="field wide"><label for="event">Match or practice</label><input id="event" name="name" autocomplete="off" placeholder="Practice"></div>
+        <div class="field"><label for="date">Date</label><input id="date" name="date" type="date" required></div>
+        <fieldset class="choice skills-on" data-skills><legend>What to track</legend></fieldset>
+        <fieldset class="choice"><legend>Buttons</legend>
+          <label><input type="radio" name="detail" value="0"><span><b>Simple</b>Just the result of each ball: Kill, In play or Error. Fewest buttons, so it is easiest to keep up with during a game.</span></label>
+          <label><input type="radio" name="detail" value="1"><span><b>Detailed</b>Everything in Simple, plus:<span class="adds"><strong>Attacks in play</strong> - did it help us or them?</span><span class="adds"><strong>Block touches</strong> - did it help us or them?</span><span class="adds"><strong>Perfect digs</strong> - right to your setter</span></span></label>
+        </fieldset>
+        <label class="switch"><input type="checkbox" role="switch" name="heat"><span><b>Heat map</b><span id="heat-about"></span></span></label>
+        <div class="setup-go"><button class="btn btn-main" type="submit" id="setup-ok"></button><button class="btn" type="button" id="setup-back">Cancel</button></div>
+      </form>
+      <div id="logging">
+      <div class="strip" id="sets" role="group" aria-label="Set"></div>
+      <section class="slab keypad" aria-labelledby="tap">
+        <div class="keypad-top"><div class="intro"><h2 id="tap">Tap what happened</h2><p>One tap for every ball you touch.</p></div><div class="undo"><p>Last: <span id="last"></span></p><button class="btn btn-main" type="button" id="undo">Undo</button></div></div>
+        <div class="keys" id="keys">
+          <div class="pads" id="pads"></div>
+          <div class="where" id="where"><div class="where-top"><div><h3 id="ask-title"></h3><p id="ask-hint"></p></div><button class="btn" type="button" id="skip">Skip</button></div><div class="court" id="spots"></div></div>
+        </div>
+        <details class="guide"><summary><span>What do these buttons mean?</span></summary><div class="about"><dl id="guide"></dl></div></details>
+      </section>
+      <div class="finish">
+        <p>All sets so far</p>
+        <dl class="tally" id="tally" aria-label="Scores for all sets so far"></dl>
+        <button class="btn btn-main" type="button" id="save">Save session</button>
+      </div>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+
+    <div data-view="history" hidden>
+      <section class="section" aria-labelledby="history-title">
+        <div class="section-head"><h2 id="history-title" tabindex="-1">Past sessions</h2><p class="hint" id="history-hint">tap to expand each session</p></div>
+        <p class="toast" id="history-note" role="status"></p>
+        <div id="history-list">
+        <div class="tools">
+          <div class="field"><label for="find">Find a session</label><input id="find" type="search" autocomplete="off" placeholder="Team name or month"></div>
+          <div class="field"><span id="sort-label">Sort by</span><div class="strip" id="sort" role="group" aria-labelledby="sort-label"><button type="button" data-sort="new">Newest</button><button type="button" data-sort="old">Oldest</button><button type="button" data-sort="best">Best score</button></div></div>
+        </div>
+        <ul class="legend"><li><i class="good"></i>Kill<span>we scored</span></li><li><i class="even"></i>In play<span>rally went on</span></li><li><i class="bad"></i>Error<span>they scored</span></li></ul>
+        <p class="heads" id="history-heads" aria-hidden="true">Attack score</p>
+        <div id="history"></div>
+        <p id="found" class="lead" role="status"></p>
+        </div>
+        <form class="setup" id="fix" aria-labelledby="history-title" hidden>
+          <div class="field wide"><label for="fix-name">Match or practice</label><input id="fix-name" name="name" autocomplete="off" placeholder="Practice"></div>
+          <div class="field"><label for="fix-date">Date</label><input id="fix-date" name="date" type="date" required></div>
+          <div class="field all"><label for="fix-notes">Notes</label><textarea id="fix-notes" name="notes" rows="2"></textarea></div>
+          <fieldset class="choice skills-on" data-skills><legend>What you tracked</legend></fieldset>
+          <p class="setup-note all" id="fix-loss" role="status"></p>
+          <fieldset class="counts all"><legend>Numbers for each set</legend>
+            <div class="strip" id="fix-sets" role="group" aria-label="Set"></div>
+            <div class="count-groups" id="fix-counts"></div>
+            <details class="guide fix-map" id="fix-map"><summary><span>Heat map<small id="fix-placed"></small></span></summary>
+              <div class="where"><div class="where-top"><div class="strip" id="fix-hits" role="group" aria-label="Result"></div><p id="fix-ask"></p><button class="btn" type="button" id="fix-less">Take one off</button></div><div class="court" id="fix-spots"></div></div>
+            </details>
+            <button class="btn" type="button" id="fix-remove"></button>
+          </fieldset>
+          <div class="fix-total all"><p>All sets</p><dl class="tally" id="fix-tally" aria-label="Scores for all sets"></dl></div>
+          <p class="spoken" id="fix-said" role="status"></p>
+          <div class="setup-go"><button class="btn btn-main" type="submit">Save changes</button><button class="btn" type="button" id="fix-back">Cancel</button></div>
+        </form>
+      </section>
+    </div>
+  </main>
+  <dialog id="drop" aria-labelledby="drop-title" aria-describedby="drop-facts"><form method="dialog"><h1 id="drop-title"></h1><p id="drop-facts"></p><div class="setup-go"><button class="btn" value="" autofocus>Keep it</button><button class="btn btn-gone" value="delete">Delete session</button></div></form></dialog>
+  <footer><a href="index.html">Back to all drafts</a><span>Sample season. Reload to reset it.</span><a href="https://www.flaticon.com/free-icons/volleyball-net" title="volleyball net icons">Volleyball net icons created by surang - Flaticon</a></footer>
+</div>
+<script src="shared.js"></script>
+<script src="fresh.js"></script>
+</body>
+</html>

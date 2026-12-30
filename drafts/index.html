@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try { document.querySelector('meta[name=color-scheme]').content = localStorage.getItem('vs_color_scheme') || 'light dark'; } catch {}</script>
+<title>VolleyStats drafts</title>
+<link rel="icon" href="icons/volleyball.png" type="image/png">
+<link rel="stylesheet" href="fresh.css">
+<style>
+.go{display:flex;flex-wrap:wrap;gap:.6rem;margin:1.1rem 0 0}
+.go a{text-decoration:none}
+.logos{display:flex;flex-wrap:wrap;align-items:center;gap:1.25rem;margin-top:1rem}
+.logos img{display:block}
+.app{background:#2346c8;border-radius:1.1rem;padding:.6rem}
+.old li{padding:.35rem 0}
+.old a{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="status-bar"><h1><img src="icons/volleyball.png" alt="">VolleyStats</h1></header>
+  <main>
+    <section class="section">
+      <div class="section-head"><h2>Current draft</h2></div>
+      <p class="lead">Everything works except saving. The numbers are a sample season.</p>
+      <p class="go"><a class="btn btn-main" href="fresh.html#home">Open Home</a><a class="btn" href="fresh.html#log">Open Log</a><a class="btn" href="fresh.html#history">Open History</a></p>
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>Logo</h2></div>
+      <div class="logos"><img src="icons/volleyball.png" width="120" height="120" alt="Volleyball logo, large"><span class="app"><img src="icons/volleyball.png" width="60" height="60" alt="Logo as a phone app icon"></span><img src="icons/volleyball.png" width="32" height="32" alt="Logo, small"><img src="icons/volleyball.png" width="16" height="16" alt="Logo at browser tab size"></div>
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>Earlier drafts</h2></div>
+      <ul class="old"><li><a href="mix.html">Terminal look, last version</a></li><li><a href="mix-2.html">Terminal look, second try</a></li><li><a href="mix-1.html">Terminal look, first try</a></li><li><a href="net.html">The net</a></li><li><a href="court.html">The court</a></li><li><a href="sheet.html">The scoresheet</a></li></ul>
+    </section>
+  </main>
+  <footer><a href="https://www.flaticon.com/free-icons/volleyball-net" title="volleyball net icons">Volleyball net icons created by surang - Flaticon</a></footer>
+</div>
+</body>
+</html>

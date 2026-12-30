@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VolleyStats draft: The mix, first try</title>
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="terminal.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+:root{--void:#02040f;--plate:#0d1230;--rule:#333c69;--dim:#a9b0cd;--action:#ffd21f;--volt:#2346c8}
+.slab.next{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:1.5rem}
+.next .actions{margin:0}
+.next .btn{font-size:1.4rem;padding:.8em 1.4em}
+.rig{position:relative;container-type:inline-size;margin-top:1.5rem}
+.net{--cell:calc(100cqw/90);position:relative;margin:calc(var(--cell)*8) 0 2.5rem;border-top:.7rem solid var(--bone);border-bottom:.35rem solid var(--bone);display:flex;flex-wrap:wrap;min-height:calc(var(--cell)*10 + 1.05rem);background:linear-gradient(var(--rule) 1px,transparent 0) 0 0/var(--cell) var(--cell),linear-gradient(90deg,var(--rule) 1px,transparent 0) 0 0/var(--cell) var(--cell)}
+.net::before,.net::after{content:"";position:absolute;top:calc(var(--cell)*-8 - .7rem);bottom:-.35rem;width:.55rem;background:repeating-linear-gradient(var(--hot) 0 var(--cell),var(--bone) var(--cell) calc(var(--cell)*2))}
+.net::before{left:-.6rem}.net::after{right:-.6rem}
+.net button{position:relative;width:calc(var(--w)*var(--cell));height:calc(var(--cell)*10);padding:0;border:0;background:none}
+.net button svg{display:block;width:100%;height:100%}
+.net button span{position:absolute;left:0;top:calc(100% + .6rem);color:var(--dim);white-space:nowrap}
+.net button:hover::after,.net button[aria-pressed=true]::after{content:"";position:absolute;inset:-3px;border:3px solid var(--bone);pointer-events:none}
+.net button[aria-pressed=true]{z-index:1}
+.net button[aria-pressed=true] span{color:var(--bone)}
+.good{fill:var(--action)}.even{fill:var(--volt)}.bad{fill:var(--hot)}
+.perch{position:absolute;bottom:calc(100% + .7rem);left:calc(var(--cell)*var(--x));display:flex;align-items:center;gap:1rem}
+.perch .ball{width:calc(var(--cell)*7.5);flex:none}
+.perch p{max-width:22rem}
+.pick{display:grid;grid-template-columns:minmax(0,2.6fr) repeat(4,minmax(0,1fr));gap:1.25rem;align-items:end}
+.pick h2{font:400 1.7rem/1.15 var(--title);text-transform:uppercase}
+.pick dt{display:flex;align-items:center;gap:.5rem;color:var(--dim)}
+.pick dd{font:400 2.2rem/1.15 var(--title)}
+.key{width:.9rem;height:.9rem;flex:none;background:var(--tone)}
+.caption{position:absolute;left:1rem;top:1rem;max-width:28rem}
+.caption h2{font:400 1.7rem/1.2 var(--title);text-transform:uppercase}
+.caption p{color:var(--dim)}
+.floor{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
+.court{--out:3.6rem;display:grid;grid-template-columns:var(--out) repeat(3,minmax(0,1fr)) var(--out);grid-template-rows:2.9rem repeat(3,minmax(6.4rem,auto)) 3.2rem;gap:2px;background:var(--void)}
+.court>*{min-width:0;display:grid;place-content:center;justify-items:center;text-align:center;line-height:1.15;padding:.2rem;border:0;background:var(--plate);color:var(--bone);position:relative}
+.court b{display:flex;align-items:center;gap:.3rem;font:400 1.7rem/1.1 var(--title)}
+.court [data-at=long]{grid-area:1/1/2/-1;grid-auto-flow:column;gap:.8rem;align-items:center}
+.court [data-at=left]{grid-area:2/1/5/2}.court [data-at=right]{grid-area:2/5/5/6}
+.court [data-at=net]{grid-area:5/1/6/4}.court [data-at=block]{grid-area:5/4/6/-1}
+.court [data-at=net],.court [data-at=block]{grid-auto-flow:column;gap:.7rem;align-items:center;border-top:.4rem solid var(--bone)}
+.court .paint{grid-area:2/2/5/5;pointer-events:none;background:linear-gradient(var(--bone),var(--bone)) 0 66.66%/100% 4px no-repeat;border:4px solid var(--bone);z-index:1;padding:0}
+.court .ball{width:2.2rem}
+.strip [aria-pressed=true]{background:var(--action);color:#000}
+.heat>:not(.paint){background:color-mix(in srgb,var(--tone) calc(var(--heat)*1%),var(--void))}
+.heat>.hot{color:var(--on)}
+.you{text-align:center;color:var(--dim);margin-top:.5rem}
+.finds{display:grid;gap:1.4rem;margin:0;margin-top:1.5rem}
+.finds dt{color:var(--dim)}
+.finds dd{font:400 1.7rem/1.2 var(--title);text-transform:uppercase}
+.finds dd+dd{font:inherit;text-transform:none}
+.sample{color:var(--dim);margin-top:1.5rem;border-top:1px dashed var(--rule);padding-top:.8rem}
+.skills .face{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.skills .ball{width:3.4rem;flex:none}
+.skills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.75rem;list-style:none;padding:0}
+.skills h3{font:inherit;color:var(--dim)}
+.skills strong{display:block;font:400 2.4rem/1.2 var(--title)}
+.scale{position:relative;margin:.4rem 0 .6rem}
+.scale::after{content:"";position:absolute;left:var(--goal);top:-.35rem;bottom:-.35rem;width:3px;background:var(--bone)}
+.scale .meter{height:1.5rem}
+
+.strand{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));border-top:.6rem solid var(--bone);border-bottom:.3rem solid var(--bone);list-style:none;padding:0;margin:0 0 1rem;background:var(--rule);gap:1px}
+.strand li{aspect-ratio:1;display:grid;place-items:center;background:var(--void);line-height:1}
+.strand .good,.strand .plus{background:var(--action);color:#000}
+.strand .even{background:var(--volt);color:#fff}
+.strand .minus,.strand .bad{background:var(--hot);color:#000}
+.strand .new{outline:3px solid var(--bone);outline-offset:-1px;z-index:1}
+.keys{display:grid;grid-template-columns:minmax(0,1fr) 25rem;gap:1.75rem;margin-top:1.1rem}
+.pads{grid-auto-rows:1fr;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:1rem 1.5rem}
+.pads fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.4rem;grid-column:span 6}
+.where{background:var(--void);color:var(--bone);padding:.9rem}
+.where h3{font:400 1.25rem/1.25 var(--title);text-transform:uppercase;min-height:2.5em;display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.6rem}
+.where .btn{font:400 1.0625rem/1.4 var(--body);text-transform:none;color:var(--bone);border-color:var(--dim)}
+.where .court{--out:3.1rem;grid-template-rows:2.75rem repeat(3,minmax(5rem,auto)) 2.9rem}
+.where .sq span{word-spacing:20rem}
+.where .court .ball{width:1.6rem}
+.where .court b{font-size:1.3rem}
+.where .court button:disabled{opacity:1;cursor:default;color:var(--dim)}
+.where .court button:not(:disabled){background:var(--action);color:#000;touch-action:manipulation}
+.where .court.miss button:not(:disabled){background:var(--hot)}
+.where .court button:not(:disabled):hover{background:var(--bone)}
+.where :focus-visible{outline-color:var(--ice);z-index:3}
+.pads legend{padding:0 0 .3rem}
+.pads button{border:3px solid #000;background:var(--action);color:#000;padding:.5rem .2rem;min-height:5.5rem;line-height:1.1;touch-action:manipulation}
+.pads b{display:block;font:400 2.4rem/1.1 var(--title)}
+.pads fieldset{height:100%}
+.pads .good{background:#000;color:var(--action)}
+.pads .bad{background:var(--hot)}
+.pads button:hover{background:var(--bone);color:#000}
+@media (max-width:52rem){
+  .slab.next{grid-template-columns:minmax(0,1fr)}
+  .net{--cell:calc(100cqw/30)}
+  .net button span{display:none}
+  .perch{left:.9rem;right:.9rem}
+  .pick{grid-template-columns:1fr 1fr}.pick>:first-child{grid-column:1/-1}
+  .skills{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .keypad-top p{flex:1}.keypad-top h2{flex-basis:100%}
+  .caption{position:static;margin-bottom:.75rem}.rig .net{margin-top:calc(var(--cell)*9.5)}
+  .floor{grid-template-columns:minmax(0,1fr)}
+  .court{--out:2.9rem;grid-template-rows:2.9rem repeat(3,minmax(5.2rem,auto)) 3.2rem}.court .sq span{word-spacing:20rem}.court .ball{width:1.6rem}
+  .skills strong{font-size:1.9rem}.skills .ball{width:2.2rem}
+  .keys{grid-template-columns:minmax(0,1fr);margin-top:.6rem}
+  .where{padding:.6rem}.where .court{--out:2.8rem;grid-template-rows:2.75rem repeat(3,minmax(4.2rem,auto)) 2.9rem}
+  .keypad:not(.asking) .where,.asking .pads,.asking h2{display:none}
+  .strand{grid-template-columns:repeat(15,minmax(0,1fr))}
+  .pads{gap:.7rem}
+  .pads fieldset{grid-column:1/-1}.pads .half{grid-column:span 6}
+  .pads button{min-height:4rem;border-width:2px;padding-inline:0;white-space:nowrap}.pads .minus,.pads .plus{white-space:normal}.pads [data-tap^=pass]{white-space:nowrap}.pads fieldset{gap:.3rem}.pads b{font-size:1.7rem}
+}
+@media (max-width:23rem){.skills{grid-template-columns:minmax(0,1fr)}.court,.where .court{--out:2.4rem}.where{padding:.3rem}.keypad{padding:.4rem}.where .court>*,.court>*{font-size:.875rem;padding-inline:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="status-bar"><h1><img src="icons/logo.svg" alt="">VolleyStats</h1><nav class="strip" aria-label="Main"><a href="#home">Home</a><a href="#log">Log</a></nav></header>
+  <main>
+    <div data-view="home">
+      <section class="slab next" aria-labelledby="next">
+        <div><p class="signal">Next action</p>
+        <h2 id="next" tabindex="-1">Log your next match</h2>
+        <p id="tip"></p></div>
+        <div class="actions"><a class="btn btn-main" href="#log">Start logging</a></div>
+      </section>
+      <section class="rig" aria-label="Every attack this season, one square each">
+        <div class="caption" id="caption"></div>
+        <div class="net" id="net"></div>
+        <div class="pick" id="pick" aria-live="polite"></div>
+      </section>
+      <section class="section" aria-labelledby="land">
+        <div class="section-head"><h2 id="land">Where attacks land</h2></div>
+        <div class="floor">
+          <div><div class="court heat" id="court"></div><p class="you">You hit from this side</p></div>
+          <div>
+            <div class="strip" id="show" role="group" aria-label="Show on the court"><button type="button" data-show="kills" aria-pressed="true">Kills</button><button type="button" data-show="play" aria-pressed="false">In play</button><button type="button" data-show="errors" aria-pressed="false">Errors</button></div>
+            <dl class="finds" id="finds"></dl>
+            <p class="sample">These spots are made up. The app does not save them yet.</p>
+          </div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="skills">
+        <div class="section-head"><h2 id="skills">All season</h2></div>
+        <ul class="skills" id="skill-list"></ul>
+      </section>
+    </div>
+    <div data-view="log" hidden>
+      <details class="setup" data-setup></details>
+      <div class="strip sets" data-sets></div>
+      <ol class="strand" id="strand" aria-hidden="true"></ol>
+      <section class="slab keypad" aria-labelledby="tap">
+        <div class="keypad-top"><h2 id="tap" tabindex="-1">Tap what happened</h2><p>Last: <span data-last></span></p><button class="btn btn-main" type="button" data-undo>Undo</button></div>
+        <div class="keys">
+          <div class="pads" id="pads"></div>
+          <div class="where"><h3><span id="ask-title"></span><button class="btn" type="button" id="skip">Skip</button></h3><div class="court" id="spots"></div></div>
+        </div>
+      </section>
+      <dl class="tally"><div><dt>Efficiency</dt><dd data-eff></dd></div><div><dt>Attacks</dt><dd data-attempts></dd></div><div><dt>Kills</dt><dd data-kills></dd></div><div><dt>Errors</dt><dd data-errors></dd></div></dl>
+      <div class="actions"><button class="pill" type="button" data-save>Save session</button></div>
+      <p id="status" role="status"></p>
+    </div>
+  </main>
+  <footer><a href="index.html">Back to all drafts</a><span>Sample season, not your real numbers.</span></footer>
+</div>
+<script src="shared.js"></script>
+<script>
+const MIKASA = { O: '#02040f', E: '#02040f', Y: '#ffd21f', N: '#3d63ff', S: '#d9a400', C: '#ff9c7a', T: '#ff4b2b', K: '#ffd21f', D: '#7ff0ff' };
+const attack = allSkills[0];
+const SPOTS = { 0: 'Deep left', 1: 'Deep middle', 2: 'Deep right', 3: 'Mid left', 4: 'Centre', 5: 'Mid right', 6: 'Short left', 7: 'Short middle', 8: 'Short right', long: 'Out long', left: 'Out left', right: 'Out right', net: 'In the net', block: 'Blocked' };
+const IN = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const MISS = ['net', 'block', 'left', 'right', 'long'];
+const LANDED = {
+  kills: { 0: 46, 1: 12, 2: 38, 3: 24, 4: 9, 5: 21, 6: 20, 7: 18, 8: 22 },
+  play: { 0: 31, 1: 48, 2: 34, 3: 36, 4: 52, 5: 35, 6: 15, 7: 14, 8: 16 },
+  errors: { net: 22, block: 11, left: 6, right: 9, long: 10 },
+};
+const placed = (key) => (key < 9 ? ` style="grid-area:${Math.floor(key / 3) + 2}/${(key % 3) + 2}"` : '');
+const court = (cell) => Object.keys(SPOTS).map(cell).join('') + '<i class="paint" aria-hidden="true"></i>';
+const balls = (k) => LANDED.kills[k] + LANDED.play[k];
+const rate = (k) => LANDED.kills[k] / balls(k);
+const byRate = [...IN].sort((a, b) => rate(b) - rate(a));
+const prime = byRate[0];
+const worst = byRate.at(-1);
+const slip = [...MISS].sort((a, b) => LANDED.errors[b] - LANDED.errors[a])[0];
+$('#tip').textContent = `Aim ${SPOTS[prime].toLowerCase()}. ${LANDED.kills[prime]} of your ${balls(prime)} attacks there were kills, your best spot on the court.`;
+$('#caption').innerHTML = `<h2>${attack.total} attacks</h2><p>One square each. More yellow is better.</p>`;
+
+function heat(show) {
+  const tone = { kills: ['--action', '#000'], play: ['--volt', '#fff'], errors: ['--hot', '#000'] }[show];
+  const top = Math.max(...Object.values(LANDED[show]));
+  $('#court').style.cssText = `--tone:var(${tone[0]});--on:${tone[1]}`;
+  $('#court').innerHTML = court((k) => {
+    const n = LANDED[show][k] || 0;
+    const level = n ? [25, 45, 70, 100][Math.min(3, Math.floor((n / top) * 4))] : 0;
+    const spot = k < 9 ? `grid-area:${Math.floor(k / 3) + 2}/${(k % 3) + 2};` : '';
+    const face = +k === prime && show === 'kills' ? ball('cheer', MIKASA) : '';
+    return `<div data-at="${k}" class="${k < 9 ? 'sq' : ''}${level === 100 || (level === 70 && show === 'kills') ? ' hot' : ''}" style="${spot}--heat:${level}"><b>${face}${n || ''}</b><span>${SPOTS[k]}</span></div>`;
+  });
+  $$('[data-show]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === show));
+}
+$('#show').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) heat(b.dataset.show); });
+heat('kills');
+$('#finds').innerHTML = [
+  ['Aim here', SPOTS[prime], `${LANDED.kills[prime]} of ${balls(prime)} attacks were kills.`],
+  ['They dig this one', SPOTS[worst], `${LANDED.play[worst]} of ${balls(worst)} attacks came back.`],
+  ['Most common error', SPOTS[slip], `${LANDED.errors[slip]} of ${attack.parts[2][1]} errors.`],
+].map(([label, name, why]) => `<div><dt>${label}</dt><dd>${name}</dd><dd>${why}</dd></div>`).join('');
+
+const wide = (s) => Math.ceil(s.attempts / 10);
+$('#net').innerHTML = sessions.map((s, i) => {
+  const w = wide(s);
+  const squares = { good: '', even: '', bad: '' };
+  for (let n = 0; n < s.attempts; n++) {
+    const tone = n < s.t.kills ? 'good' : n < s.attempts - s.t.errors ? 'even' : 'bad';
+    squares[tone] += `M${(n % w) * 10 + 1} ${Math.floor(n / w) * 10 + 1}h9v9h-9z`;
+  }
+  return `<button type="button" data-session="${i}" style="--w:${w}" aria-label="${s.name}, ${day(s.date)}"><svg viewBox="0 0 ${w * 10} 100" aria-hidden="true">${Object.entries(squares).map(([tone, d]) => `<path class="${tone}" d="${d}"/>`).join('')}</svg><span>${day(s.date)}</span></button>`;
+}).join('') + `<div class="perch" style="--x:${sessions.slice(0, -1).reduce((sum, s) => sum + wide(s), 0)}">${ball(rising ? 'cheer' : 'idle', MIKASA)}<p>${trendLine}</p></div>`;
+
+function pick(i) {
+  const s = sessions[i];
+  $$('[data-session]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.session === i));
+  $('#pick').innerHTML = `<div><h2>${s.name}</h2><p>${day(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${s.sets} sets</p></div>` +
+    [['Kills', s.t.kills, '--action'], ['In play', s.t.continuedPlus, '--volt'], ['Errors', s.t.errors, '--hot'], ['Efficiency', pct(s.skills[0].value)]]
+      .map(([label, n, tone]) => `<dl><dt>${tone ? `<i class="key" style="--tone:var(${tone})"></i>` : ''}${label}</dt><dd>${n}</dd></dl>`).join('');
+}
+$('#net').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pick(+b.dataset.session); });
+pick(sessions.length - 1);
+
+const PLAIN = { Attack: 'Kills minus errors, out of every attack.', Block: 'Good blocks minus errors, out of every block.', Pass: 'Passes your setter could run a play from.', Dig: 'Digs kept up minus digs lost, out of every dig.' };
+$('#skill-list').innerHTML = allSkills.map((s) => `<li><h3>${s.name}</h3><div class="face"><strong>${pct(s.value)}</strong>${ball(s.word === 'Strong' ? 'cheer' : s.word === 'OK' ? 'idle' : 'oops', MIKASA)}</div><div class="scale" style="--goal:${s.strong * 100}%"><div class="meter" style="--at:${s.value * 100}%"></div></div><p>${s.word}: ${s.value >= s.strong ? 'past' : 'under'} the ${s.strong * 100}% line. ${PLAIN[s.name]}</p></li>`).join('');
+
+const RESULT = { kills: 'kill', continuedPlus: 'dug', continuedMinus: 'dug', errors: 'miss' };
+let ready = false;
+const log = startLog((log, rebuild) => {
+  if (!ready) log.taps.forEach((t, i) => { if (RESULT[t.key]) t.spot = RESULT[t.key] === 'miss' ? MISS[i % 5] : [0, 2, 4, 0, 8, 1, 5][i % 7]; });
+  ready = true;
+  const last = log.last();
+  const kind = last && RESULT[last.key];
+  const asking = Boolean(kind && last.spot === undefined && !last.skip && $('#ask')?.checked);
+  $('.keypad').classList.toggle('asking', asking);
+  $('#skip').hidden = !asking;
+  $('#ask-title').textContent = !asking ? 'This session so far' : kind === 'miss' ? 'Where did it go?' : 'Where did it land?';
+  $('#spots').classList.toggle('miss', kind === 'miss');
+  $('#spots').innerHTML = court((k) => {
+    const n = log.taps.filter((t) => String(t.spot) === k).length;
+    const open = asking && (kind === 'miss') === MISS.includes(k);
+    return `<button type="button" data-at="${k}" data-spot="${k}" class="${k < 9 ? 'sq' : ''}"${placed(k)}${open ? '' : ' disabled'}>${n && !asking ? `<b>${last && String(last.spot) === k ? ball(moodOf(log.touch(last.key).tone), MIKASA) : ''}${n}</b>` : ''}<span>${SPOTS[k]}</span></button>`;
+  });
+  if (rebuild) {
+    const groups = ['Attack', 'Block', 'Dig', 'Pass'].map((name) => log.groups().find((g) => g.name === name)).filter(Boolean);
+    $('#pads').innerHTML = groups.map((g) => `<fieldset${g.pads.length < 3 && groups.length > 2 ? ' class="half"' : ''}><legend>${g.name}</legend>${g.pads.map(([key, label, tone]) => `<button type="button" class="${tone}" data-tap="${key}"><b data-count="${key}"></b>${label}</button>`).join('')}</fieldset>`).join('');
+  }
+  const taps = log.inSet();
+  const size = Math.max(60, Math.ceil((taps.length + 1) / 30) * 30);
+  $('#strand').innerHTML = Array.from({ length: size }, (_, i) => {
+    const t = taps[i] && log.touch(taps[i].key);
+    return t ? `<li class="${t.tone}${i === taps.length - 1 ? ' new' : ''}">${t.code}</li>` : '<li></li>';
+  }).join('');
+});
+$('.setup fieldset:last-child').insertAdjacentHTML('beforeend', '<label><input type="checkbox" id="ask" checked><span>Ask where attacks land</span></label>');
+$('#ask').addEventListener('change', () => log.refresh());
+
+function settle(next) {
+  if (!document.activeElement || document.activeElement === document.body || !document.activeElement.getClientRects().length) $(next)?.focus({ preventScroll: true });
+}
+function answer(change) {
+  const last = log.last();
+  Object.assign(last, change);
+  log.refresh();
+  log.say(change.skip ? `${log.touch(last.key).label} saved without a spot.` : `${log.touch(last.key).label}, ${SPOTS[last.spot].toLowerCase()}.`);
+  settle(`[data-tap=${last.key}]`);
+}
+$('#spots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) answer({ spot: b.dataset.spot }); });
+$('#skip').addEventListener('click', () => answer({ skip: true }));
+$('#pads').addEventListener('click', () => setTimeout(() => settle('#spots button:not(:disabled)')));
+showView();
+</script>
+</body>
+</html>
