@@ -1,6 +1,6 @@
 # How VolleyStats works
 
-This is the long version of the [README](../README.md). It covers the app that's live now, not the new look.
+This is the long version of the [README](../README.md). It covers the version from before v1.0, so some of the screens are different.
 
 A personal volleyball stat tracker for logging and reviewing hitting, blocking, and defence numbers for film review. I wanted an easily accessible way to log stats and save them, specifically wanting something I could pull up on my phone during film review or at a match without having to manage through Excel (excel macros are annoying to use without an Office sub so).
 
