@@ -11,9 +11,10 @@
 </head>
 <body>
 <div class="page">
-  <header class="status-bar"><h1><img src="icons/volleyball.png" alt="">VolleyStats</h1><div class="theme" role="group" aria-label="Light or dark colours"><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div></header>
+  <header class="status-bar"><h1><img src="icons/volleyball.png" alt="">VolleyStats</h1><div class="theme" role="group" aria-label="Light or dark colours"><button type="button" data-theme="light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.4" fill="currentColor"/><path d="M12 1.8v2.6" transform="rotate(0 12 12)"/><path d="M12 1.8v2.6" transform="rotate(45 12 12)"/><path d="M12 1.8v2.6" transform="rotate(90 12 12)"/><path d="M12 1.8v2.6" transform="rotate(135 12 12)"/><path d="M12 1.8v2.6" transform="rotate(180 12 12)"/><path d="M12 1.8v2.6" transform="rotate(225 12 12)"/><path d="M12 1.8v2.6" transform="rotate(270 12 12)"/><path d="M12 1.8v2.6" transform="rotate(315 12 12)"/></svg><span>Light</span></button><button type="button" data-theme="dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"/></svg><span>Dark</span></button></div><button type="button" class="person" id="who-open" aria-haspopup="dialog" title="Players"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.8" r="4.3" fill="currentColor"/><path fill="currentColor" d="M3.6 20.6c0-4.3 3.7-6.6 8.4-6.6s8.4 2.3 8.4 6.6z"/></svg></button></header>
   <nav class="tabs" aria-label="Main"><a href="#home"><b>Home</b><span>Your stats</span></a><a href="#log"><b>Log</b><span>New session</span></a><a href="#history"><b>History</b><span>Past sessions</span></a></nav>
   <main>
+    <p class="who" id="who">Player: <b id="who-name"></b></p>
     <div data-view="home">
       <section class="section" aria-labelledby="skills">
         <div class="section-head"><h2 id="skills" tabindex="-1">Your skills</h2><p class="hint">tap to expand each skill</p></div>
@@ -45,7 +46,7 @@
           <p class="spot" id="slip"></p><p class="why" id="slip-why"></p>
         </div>
         </div>
-        <div class="sample"><b>Note</b><p id="map-from"></p><p>This sample season has made-up spots. Any you add are counted too.</p></div>
+        <div class="sample"><b>Note</b><p id="map-from"></p><p id="sample-note">This sample season has made-up spots. Any you add are counted too.</p></div>
       </section>
     </div>
 
@@ -121,6 +122,11 @@
       </section>
     </div>
   </main>
+  <p class="toast" id="note" role="status"></p>
+  <dialog id="people" aria-labelledby="people-title"><h1 id="people-title">Players</h1><p>Each player has their own sessions and scores.</p>
+    <ul class="people" id="people-list"></ul>
+    <form id="person"><div class="field"><label for="person-name" id="person-label"></label><input id="person-name" name="name" autocomplete="off" maxlength="40" placeholder="Name" required></div><div class="setup-go"><button class="btn btn-main" type="submit" id="person-ok"></button><button class="btn" type="button" id="person-back"></button></div></form>
+  </dialog>
   <dialog id="drop" aria-labelledby="drop-title" aria-describedby="drop-facts"><form method="dialog"><h1 id="drop-title"></h1><p id="drop-facts"></p><div class="setup-go"><button class="btn" value="" autofocus>Keep it</button><button class="btn btn-gone" value="delete">Delete session</button></div></form></dialog>
   <footer><span>Sample season. Reload to reset it.</span><a href="https://www.flaticon.com/free-icons/volleyball-net" title="volleyball net icons">Volleyball net icons created by surang - Flaticon</a></footer>
 </div>

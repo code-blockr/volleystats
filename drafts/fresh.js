@@ -84,7 +84,7 @@ const placedIn = (set, key) => add(set.spots?.[key] || {}, Object.keys(SPOTS));
 
 const SERVES = { '2026-04-08': [2, 17, 3], '2026-04-15': [3, 24, 3], '2026-04-22': [1, 15, 2], '2026-04-29': [5, 28, 2] };
 const NOTES = { '2026-03-04': 'Good energy, gym was loud. Focused on angle shots.' };
-const played = sessions.map((s, id) => {
+let played = sessions.map((s, id) => {
   const [aces, servesIn, serveErrors] = SERVES[s.date] || [0, 0, 0];
   const t = { ...s.t, aces, servesIn, serveErrors };
   const bySet = Array.from({ length: s.sets }, (_, i) => Object.fromEntries(Object.keys(t).map((key, j) => [key, Math.floor(t[key] / s.sets) + ((i + j) % s.sets < t[key] % s.sets ? 1 : 0)])));
@@ -123,6 +123,7 @@ function drawHome() {
     <span class="score">${k.value === null ? '-' : pct(k.value)}</span>
     <span class="word${{ Strong: '', 'Needs work': ' is-weak' }[k.word] ?? ' is-ok'}">${k.word}</span></summary>${about(k, t)}</details></li>`).join('');
   drawMap();
+  $('#sample-note').hidden = !player.sample;
   $('#net').innerHTML = played.length ? played.toSorted(SORT.new).slice(0, 3).map((s) => sessionRow(s)).join('') : '<p class="lead">No sessions yet. Tap Log to record one.</p>';
 }
 
@@ -190,6 +191,7 @@ function showHistory(note = '') {
   $('#history-list').hidden = Boolean(fix);
   $('#fix').hidden = !fix;
   $('#history-note').textContent = note;
+  showWho();
   clearTimeout(noteTimer);
   if (note) noteTimer = setTimeout(() => { $('#history-note').textContent = ''; }, 8000);
 }
@@ -230,16 +232,19 @@ const needOne = (form) => form.elements.track[0].setCustomValidity(ticked(form).
 function openFix(s) {
   fix = { ...structuredClone(s), set: 0, hit: 'kills', less: false };
   $('#fix-map').open = false;
-  const { name, date, notes, track } = $('#fix').elements;
-  name.value = s.name;
-  date.value = s.date;
-  notes.value = s.notes;
-  track.forEach((box) => { box.checked = s.track.includes(box.value); });
-  needOne($('#fix'));
-  drawFix();
+  fillFix();
   showHistory();
   scrollTo(0, 0);
   $('#history-title').focus({ preventScroll: true });
+}
+function fillFix() {
+  const { name, date, notes, track } = $('#fix').elements;
+  name.value = fix.name;
+  date.value = fix.date;
+  notes.value = fix.notes;
+  track.forEach((box) => { box.checked = fix.track.includes(box.value); });
+  needOne($('#fix'));
+  drawFix();
 }
 function drawFix() {
   const words = WORDS[fix.detail ? 'detail' : 'standard'];
@@ -385,6 +390,91 @@ let log = {
 };
 let setup = null;
 
+const players = [{ name: 'Sample Player', sample: true, played, log }];
+let player = players[0];
+let renaming = null;
+let whoTimer;
+const capital = (name) => name.trim().replace(/\s+/g, ' ').replace(/(?<![\p{L}\p{M}'’])\p{L}/gu, (c) => c.toUpperCase());
+function showWho() {
+  const view = $('[data-view]:not([hidden])').dataset.view;
+  $('#who').hidden = players.length < 2 || (view === 'log' && setup !== 'new');
+  $('#who-name').textContent = player.name;
+  $('#who-open').setAttribute('aria-label', `Players. Now showing ${player.name}.`);
+  if (view === 'log' && setup !== 'new') $('#note').textContent = '';
+}
+addEventListener('hashchange', showWho);
+function tell(text) {
+  $('#note').textContent = text;
+  clearTimeout(whoTimer);
+  whoTimer = setTimeout(() => { $('#note').textContent = ''; }, 8000);
+}
+function playAs(next) {
+  if (fix) {
+    const { name, date, notes } = $('#fix').elements;
+    Object.assign(fix, { name: name.value, date: date.value, notes: notes.value });
+  }
+  Object.assign(player, { log, fix });
+  player = next;
+  ({ played, log } = player);
+  fix = player.fix || null;
+  if (fix) fillFix();
+  $('#find').value = '';
+  drawAll();
+  drawPads();
+  drawLog();
+  showSetup('new');
+  showHistory();
+}
+function drawPeople(rename = null) {
+  renaming = rename;
+  $('#people-list').innerHTML = players.map((p, i) => `<li><button type="button" data-pick="${i}"${p === player ? ' aria-current="true"' : ''}><b>${esc(p.name)}</b><small>${p.played.length ? plural(p.played.length, 'session') : 'No sessions yet'}</small></button><button class="btn" type="button" data-rename="${i}" aria-label="Rename ${esc(p.name)}">Rename</button></li>`).join('');
+  $('#person-label').textContent = rename ? `New name for ${rename.name}` : 'New player';
+  $('#person-ok').textContent = rename ? 'Save name' : 'Add player';
+  $('#person-back').textContent = rename ? 'Cancel' : 'Close';
+  $('#person-name').value = rename ? rename.name : '';
+  $('#person-name').setCustomValidity('');
+}
+$('#who-open').addEventListener('click', () => { drawPeople(); $('#people').showModal(); });
+$('#people-list').addEventListener('click', (e) => {
+  const { pick, rename } = e.target.closest('button')?.dataset || {};
+  if (rename) {
+    drawPeople(players[rename]);
+    $('#person-name').select();
+  } else if (pick) {
+    $('#people').close();
+    if (players[pick] === player) return;
+    playAs(players[pick]);
+    tell(`Now showing ${player.name}.`);
+  }
+});
+$('#person-name').addEventListener('input', (e) => {
+  const name = capital(e.target.value);
+  const taken = players.some((p) => p !== renaming && p.name.toLowerCase() === name.toLowerCase());
+  e.target.setCustomValidity(!name && e.target.value ? 'Type a name.' : taken ? `You already have a player called ${name}.` : '');
+});
+$('#person-back').addEventListener('click', () => {
+  if (!renaming) return $('#people').close();
+  const i = players.indexOf(renaming);
+  drawPeople();
+  $(`[data-rename="${i}"]`).focus();
+});
+$('#person').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = capital($('#person-name').value);
+  if (renaming) {
+    renaming.name = name;
+    showWho();
+    drawPeople();
+    $('#people').close();
+    return tell(`Renamed to ${name}.`);
+  }
+  players.push({ name, played: [], log: { name: '', date: '', set: 1, sets: 1, track: [...NAMES], detail: false, heat: false, taps: [], saved: true } });
+  $('#people').close();
+  playAs(players.at(-1));
+  location.hash = '#log';
+  goTo('new', `${name} added. Set up the first session below.`);
+});
+
 const wording = () => (log.detail ? 'detail' : 'standard');
 const label = (key) => TOUCH[wording()][key].label;
 const say = (text) => { $('#status').textContent = text; };
@@ -443,7 +533,7 @@ function showSetup(kind, saved) {
   const unfinished = kind === 'new' && !log.saved && log.taps.some(shown);
   $('#now-title').textContent = kind === 'new' ? 'New session' : kind === 'edit' ? 'Edit game' : log.name;
   $('#now-facts').textContent = kind === 'new' ? unfinished ? 'Finish your last game, or start a new one.' : 'Set it up, then start tapping.' : kind === 'edit' ? log.name
-    : `${fullDay(log.date)} - ${tracked()} - ${log.detail ? 'Detailed' : 'Simple'} buttons - Heat map ${log.heat ? 'on' : 'off'}`;
+    : `${player.name} - ${fullDay(log.date)} - ${tracked()} - ${log.detail ? 'Detailed' : 'Simple'}${log.heat ? ' - Heat map on' : ''}`;
   $('#edit').hidden = Boolean(kind);
   form.hidden = !kind;
   $('#logging').hidden = Boolean(kind);
@@ -451,6 +541,7 @@ function showSetup(kind, saved) {
   $('#unfinished-name').textContent = log.name;
   $('#unfinished-facts').textContent = `Unfinished - ${size()}. Starting a new session saves it first.`;
   $('#setup-note').textContent = saved || '';
+  showWho();
   if (!kind) return;
   form.elements.name.value = kind === 'edit' ? log.name : '';
   form.elements.date.value = kind === 'edit' ? log.date : new Date().toLocaleDateString('en-CA');
