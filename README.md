@@ -1,235 +1,168 @@
+<div align="center">
+
+<img src="drafts/icons/volleyball.png" width="112" alt="VolleyStats logo: a blue, white and yellow volleyball">
+
 # VolleyStats
 
-A personal volleyball stat tracker for logging and reviewing hitting, blocking, and defence numbers for film review. I wanted an easily accessible way to log stats and save them, specifically wanting something I could pull up on my phone during film review or at a match without having to manage through Excel (excel macros are annoying to use without an Office sub so).
+**A volleyball stat tracker for your phone. Tap what happened, see what needs work.**
 
-Multi-user by design so other people (Kobe, Renée, whoever) can log their own sessions from the same app, and in the future compare stats of logged players. Each user's data is completely separate - switching users in the top-right pill swaps out everything.
+![Web app](https://img.shields.io/badge/web%20app-any%20phone-2346C8) ![JavaScript](https://img.shields.io/badge/JavaScript-no%20frameworks-2346C8) ![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20D1-2346C8)
 
-Built on the same Cloudflare stack as my wordle-wall website - Pages for the frontend, a Pages Function for the API, and D1 as the database. No frameworks. The only dependency is Chart.js, loaded from a CDN. Everything else is plain HTML, CSS, and JavaScript since I'm not really familiar with React.
+<img src="docs/home.webp" width="205" alt="Home: a score for each of five skills, with a line marking strong"> <img src="docs/log.webp" width="205" alt="Logging a game: one big button for each result, grouped by skill"> <img src="docs/spot.webp" width="205" alt="Logging where a kill landed by tapping a spot on the court"> <img src="docs/heat-map.webp" width="205" alt="The heat map in dark mode, showing where attacks scored and where errors went">
 
----
+<sub>The new look, still a work in progress.</sub>
 
-## Stack
+</div>
 
-| Layer | Tech |
-|---|---|
-| Hosting | Cloudflare Pages |
-| API | Cloudflare Pages Functions |
-| Database | Cloudflare D1 (SQLite) |
-| Charts | Chart.js via CDN |
-| Auth | Server-side password (Worker env secret) |
+A volleyball stat tracker for logging my own games and going over film after. I wanted something I could pull up on my phone at a match
+without having to fight Excel (macros are annoying to use without an Office sub so). You tap a button every time you touch the ball, and it
+works out how you're doing and what needs work.
 
-The app is simple enough that React or Vue would add more complexity than they remove from what I understand. There's no build pipeline to maintain and no `node_modules` to update. For a personal tool this size, it works fine as is.
-
----
-
-## Authentication Method
-
-The app has a password gate on first load. When you enter the password, it's sent to the API as an `X-App-Password` header. The `Worker` checks it against `APP_PASSWORD`, an environment secret stored in Cloudflare - it's never on the frontend source, so you won't find it by inspecting the page or reading the JS bundle (gotta fix that on `wordle-wall` lol). If the check passes, the password gets stored in `sessionStorage` (not `localStorage`) so it clears automatically when the tab closes. No persistent login, no cookies, no tokens. Every subsequent API call re-sends it as a header.
-
-Wrong password gives a 401 error.
-
-If you've already authenticated in the current tab session, refreshing the page skips the gate automatically - the saved password in `sessionStorage` is tried immediately on load, and if it still works, you go straight to the dashboard. If it fails for some reason (e.g. password changed), `sessionStorage` is cleared and the gate comes back up.
+It's built for more than one person, so my friends can log their own sessions from the same app. No frameworks since I'm not really familiar
+with React, just plain HTML, CSS and JavaScript.
 
 ---
 
 ## Features
 
-### Dashboard
-
-All-time summary cards across the top row: Kill %, Error %, Efficiency %, and total attempts. These pull from every session for the current user, all time, regardless of mode.
-
-Below that, four line charts laid out (two-per-row on desktop, stacked on mobile). All require at least two eligible sessions to render since a single point doesn't tell you anything about a trend.
-
-The **attack chart** shows efficiency across all sessions in chronological order, Y-axis fixed 0-100%. Each point is colour-coded by efficiency value: green >= 30%, yellow >= 15%, red < 15%. Hovering shows a tooltip table with the full event name, date, efficiency, kill %, error %, cont plus %, cont minus %, and attempt count. Five toggles: Efficiency, Kill %, Error %, Cont Plus %, Cont Minus % - all on by default.
-
-The **blocking chart** appears when you have at least two sessions with blocking data. Toggles for Block Kill %, Block Plus %, Block Error %.
-
-The **defence chart** appears when you have at least two full_game sessions with dig data. Toggles for Dig Plus %, Dig %, Dig Error %.
-
-The **passing chart** appears when you have at least two full_game sessions with passing data. Shows all five grade lines (4-Pass through 0-Pass %) with individual toggles.
-
-Recent sessions list at the bottom shows your 5 most recent ones, with stat mode badges and efficiency values. Clicking any row navigates to the Session View.
-
-### Log Session (`/entry`)
-
-**Film Review mode** is the default. It gives you big tap buttons - one per stat - grouped into sections (Attack / Blocking / Defence / Passing depending on the stat mode). The idea is we are watching a play, something happens, you tap the button that corresponds to the stats that you're actively tracking. Each button's count is colour-coded across five tiers: full green for point-scored outcomes (kills, block kills, dig plus, 4-pass), light green for plays that continue in your favour (continue plus, block plus, 3-pass), grey for neutral (digs, 2-pass, the combined continue button in standard mode), yellow for plays that continue in the opponent's favour (continue minus, block minus, 1-pass), and red for errors and 0-passes. Tapping a button triggers a spring animation on the count and a brief border flash. The live preview bar at the bottom also animates on each tap.
-
-The **undo** button steps back through your taps in reverse order. It tracks a full history so you can undo as many as you want, not just the last one. This is a little unintuative so I'm not sure if I'll change my approach going forward, but for now it works if you know where the button is. 
-
-- Note: I might try to make it so that holding a button decreases the value but I'm not sure if that's encouraged from a UX perspective - probably causes accessiblity issues but that shouldn't be a problem for the few people I expect would use this. 
-
-**Manual mode** is the fallback - standard +/− step buttons and number inputs. Best for entering stats after the fact from notes, a physical stat sheet or an excel book.
-
-- Note: until I figure out importing excel books. Maybe I can use an AI to parse excelbooks?
-
-Three stat modes to pick per session:
-- **Offence** - kills, errors, continue plus, continue minus only. Gives you Kill %, Error %, and Efficiency.
-- **Offence + Blocking** - adds blocking stats. Useful if you're tracking your blocking contribution separately.
-- **Full Game** - adds defence (dig plus, dig, dig error) and passing (0-4 scale). The Passing chart stat is 4-Pass + 3-Pass % - the percentage of passes graded a 3 or 4 (both give the setter real options if they're not lazy).
-
-A **Standard / Detail** toggle sits above the Film Review buttons and increases the granularity of the stats being recorded (thanks Kobe). It affects all three attack categories:
-
-- **Attack**:
-  - Standard: Kill / Continue / Error. Continue displays the combined count of both continue types, and always taps into Continue Plus
-  - Detail: Kill / Continue Plus / Continue Minus / Error separately
-- **Blocking**:
-  -  Standard: Block / Block Error
-  -  Detail: Block Kill / Block Plus / Block Minus / Block Error
-- **Defence**:
-- Standard: Dig / Dig Error
-- Detail: Dig Plus / Dig / Dig Error
-
-Standard is the default. It's faster to tap during a live game or when you're just trying to keep count without breaking down every nuance. Detail is for sessions where you want the full picture - film review from video where you can take your time. Flipping between them mid-session doesn't affect anything already entered; the data is all stored in the same underlying fields regardless.
-
-Multi-set support: tabs along the top for each set, plus a Game Total tab that sums all sets and shows read-only totals. Add and remove sets with the + Set button and the x on each tab. The active set is what Film Review taps go into - if you're on the Game Total tab, taps go to Set 1 by default.
-
-The live preview bar at the bottom of the form updates in real time as you enter stats. Kill %, Error %, Efficiency, and total attempts - always reflecting the full game total across all sets. Block kills bump efficiency (they end the rally) but they don't count as attack attempts, so they only show up in the numerator.
-
-### History
-
-Sortable, filterable table of all sessions. Click any column header to sort ascending/descending - an arrow indicator shows the current sort direction. Filter by an exact date using the date picker (useful for finding a specific match). Efficiency values are colour-coded green/yellow/red on the same ≥30%/≥15%/<15% scale as the dashboard. Mode badges on each row so you can see at a glance what was tracked. Click any row to open the full Session View.
-
-### Session View
-
-Per-set breakdown table showing all the stats that were tracked for the session's mode, with a running total row at the bottom. Column groups are labelled (Hitting, Blocking, Defence) and separated visually. Efficiency is highlighted in colour.
-
-Inline notes editing - click "Edit Notes" to get a textarea in the same card, save or cancel without leaving the page. Edit Session navigates back to the entry form pre-populated with all the session data, sets included. Delete has a two-step confirmation (click Delete, then confirm Yes) so you don't accidentally wipe something.
-
-  - Unsaved entries are kept on the device as you go, so leaving the page or closing the tab doesn't lose them. Opening the form again restores the entry, with a Discard button to start clean.
+- **Tap to log.** One big button for each result. If you fat-finger one, undo steps back through all of them, not just the last.
+- **Track what you want.** Just attacking, attacking and blocking, or the full game with digs and passes.
+- **Standard or Detail.** Standard has fewer buttons so you can keep up with a live game. Detail has the full breakdown for when you're watching film (thanks Kobe).
+- **Set by set.** Every set gets its own numbers, plus a game total.
+- **Charts.** One for each skill once you have two sessions, since a single point doesn't tell you anything about a trend.
+- **Explains itself.** Tap the ⓘ next to a score and it tells you how it got there.
+- **History.** Sort your sessions, find one by date, then edit it, add notes or delete it.
+- **Doesn't lose your stuff.** If you close the tab halfway through a session, it's still there when you come back.
+- **More than one player.** Everyone has their own sessions. Switch in the top right.
 
 ---
 
-## Database Structure
+## The new look
 
-There are four tables: `users`, `sessions`, `sets`, `spots`.
+This is what the screenshots are. It's in [`drafts/`](drafts) and it's still a preview, so nothing you tap in there gets saved yet. What's coming with it:
 
-Sets get their own table rather than being stored as a JSON inside the sessions row. The reason: once sets are in their own rows, you can query them directly in SQL. Things like "average kills per set for full game sessions this month" or "find every set where my efficiency was above 40%" are straightforward queries against the `sets` table. If the set data was just in JSON, you'd have to pull every session into JavaScript first and do the filtering and aggregation there - which works fine now but limits what you can do later when you want charts or breakdowns.
-
-The `sets` table has a foreign key back to `sessions` with `ON DELETE CASCADE`. That means deleting a session automatically deletes all its sets. No orphaned rows to clean up manually.
-
-The `sessions` table has a foreign key back to `users` with `ON DELETE CASCADE` for the same reason.
-
-```sql
-users    (id, name)
-sessions (id, user_id → users.id, event_name, event_date, notes, mode, created_at)
-sets     (id, session_id → sessions.id, set_number,
-          kills, errors, continued_plus, continued_minus,
-          block_kills, block_plus, block_minus, block_errors,
-          dig_plus, digs, dig_errors,
-          pass_4, pass_3, pass_2, pass_1, pass_0)
-spots    (session_id → sessions.id, set_number, result, spot, count)
-```
-
-`spots` holds where attacks landed, for the heat map. One row is one result in one spot: "set 2, kills, deep_left, 4". Attacks with no spot have no row, so older sessions just have none.
-
-The `mode` column on `sessions` tells the app which stat columns are relevant for that session. Offence-only sessions will have 0 in the blocking and defence columns - the UI just ignores those columns when rendering.
-
-`block_kills` (stuff blocks - end the rally and score) feed into hitting efficiency as positive points, even though they're tracked separately from attack kills. `block_plus` is a good redirect that keeps the play alive in our favour, and doesn't change efficiency. `continued_plus` and `continued_minus` split what used to be a single "continued" column - you're tracking whether the rally continued in your favour or theirs.
+- **Serves.** Aces, in play and errors.
+- **Heat map.** Tap where each attack went and see where you actually score. You can go back and add spots to an old session after watching the tape. The server can already save these, the live screens just can't enter them yet.
+- **Pick your skills.** Any mix of attacks, blocks, digs, passes and serves, instead of three set modes.
+- **Light and dark mode.** Follows your phone, or you can pick.
+- **Search.** By team name or month.
 
 ---
 
-## JavaScript Routing
+## Privacy
 
-There's no router library. The app keeps a `state` object with a `page` property (`'dashboard'`, `'entry'`, `'edit'`, `'history'`, `'session'`). Every time something navigates - a nav link click, a row click, a save completing - it calls `navigate(page, options)`, which updates `state.page` and calls `render()`.
+No ads and no tracking. Everything you log sits in the Cloudflare database of whoever is running the app.
 
-`render()` clears `<main>`, calls the right page function based on `state.page`, and appends the result. Each page function returns a DOM element - `innerHTML = ''` and rebuild. For most pages this is fast enough to be imperceptible and I don't have to look into efficient coding practices (I'm lazy okay).
+There's one password for everybody though, and anyone who has it can see and change everyone's stats. It's for friends, so that's fine for now,
+but don't put anything in the notes you wouldn't say in the group chat.
 
-The entry form is an exception: it does targeted DOM updates for stat changes (Film Review taps, +/− buttons) rather than rebuilding the whole form. This is because rebuilding the form would destroy whatever's in the event name and date fields. So the stats card and live preview are updated in place while the text inputs stay untouched.
-
----
-
-## File structure
-
-```
-/
-├── public/
-│   ├── index.html     # App shell + password gate
-│   ├── style.css      # All styles - dark theme, CSS custom properties
-│   ├── data.js        # API client - the only file that touches the network
-│   └── app.js         # All page logic, routing, DOM rendering
-├── functions/
-│   └── api/
-│       └── [[route]].js  # Pages Function - all API routes + auth middleware
-├── schema.sql         # D1 (Database) schema
-├── seed.sql           # Demo data - useful for testing right now but will wipe later
-└── wrangler.toml      # Cloudflare config - Pages build output + D1 binding
-```
-
-**`data.js`** is intentionally isolated from everything else. It exports plain async functions (`getUsers`, `getSessions`, `createSession`, etc.) and all network traffic goes through two internal helpers: `headers()` attaches the password and content-type to every request, and `req()` wraps `fetch()`, handles 401s by throwing `'UNAUTHORIZED'`, and unwraps the JSON. If the app ever moves off Cloudflare to a different backend, `data.js` is the only file that needs to change - `app.js` has no idea what's on the other end of those function calls.
-
-**`functions/api/[[route]].js`** is a Cloudflare Pages Function catch-all. The `[[route]]` filename tells Pages to match any path under `/api/` and pass the captured segments as `params.route`. The Worker checks the password header first, then routes to the right handler based on method and path segments.
+Fonts load from Google and Chart.js loads from jsDelivr, so those two can see your IP address like on most websites.
 
 ---
 
-## API routes
+## Run it yourself
 
-All routes require the `X-App-Password` header matching the `APP_PASSWORD` secret. Returns 401 if it doesn't match or is missing.
+You'll need [Node.js](https://nodejs.org) and [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/), which is
+Cloudflare's command line tool. No Cloudflare account needed if you're only running it on your own computer.
 
-| Method | Route | Description |
-|---|---|---|
-| `GET` | `/api/users` | All users, ordered by name |
-| `POST` | `/api/users` | Create a user (name gets title-cased on write) |
-| `GET` | `/api/sessions?userId=X` | All sessions for a user with sets attached |
-| `GET` | `/api/sessions/:id` | Single session with its sets |
-| `POST` | `/api/sessions` | Create session and all its sets in one batch |
-| `PUT` | `/api/sessions/:id` | Update session metadata and replace all sets |
-| `DELETE` | `/api/sessions/:id` | Delete session (cascades to sets via Foreign Key) |
+**1. Get the code**
 
-**POST `/api/sessions` body:**
-```json
-{
-  "userId": 1,
-  "eventName": "Tuesday League vs. Rebels",
-  "eventDate": "2026-03-04",
-  "notes": "Gym was loud.",
-  "mode": "full_game",
-  "sets": [
-    {
-      "kills": 9, "errors": 2, "continuedPlus": 8, "continuedMinus": 6,
-      "blockKills": 1, "blockPlus": 2, "blockMinus": 1, "blockErrors": 0,
-      "digPlus": 3, "digs": 7, "digErrors": 1,
-      "pass4": 5, "pass3": 4, "pass2": 2, "pass1": 1, "pass0": 0,
-      "spots": { "kills": { "deep_left": 4, "mid_right": 2 }, "errors": { "net": 1 } }
-    }
-  ]
-}
+Clone or download this repo.
+
+**2. Pick a password**
+
+Make a file called `.dev.vars` in the main folder. Git ignores it.
+```
+APP_PASSWORD=pick-something
 ```
 
-Valid modes: `"offence"`, `"offence_blocking"`, `"full_game"`.
+**3. Set up the database**
 
-`spots` is optional. `kills`, `continuedPlus` and `continuedMinus` take `deep_`, `mid_` or `short_` plus `left`, `middle` or `right`. `errors` takes `net`, `blocked`, `out_left`, `out_right` or `out_long`. Anything else gets a 400.
+The second line adds a sample season so you have something to look at. Skip it if you want to start empty.
+```bash
+wrangler d1 execute volleystats-db --local --file=schema.sql
+wrangler d1 execute volleystats-db --local --file=seed.sql
+```
 
-`PUT /api/sessions/:id` accepts the same shape. It updates the session row and deletes/re-inserts all sets in one batch, so a failed save leaves the old sets alone - simpler than diffing which sets changed.
+**4. Run it**
+```bash
+wrangler pages dev
+```
+Open the address it gives you and type in your password.
+
+If you only want to see the new look, open `drafts/fresh.html` in your browser. No setup.
+
+---
+
+## Put it online
+
+You'll need a Cloudflare account, the free one is fine.
+
+**1. Create the database**
+```bash
+wrangler d1 create volleystats-db
+```
+Drop the database ID it gives you into `wrangler.toml`, then add the tables:
+```bash
+wrangler d1 execute volleystats-db --remote --file=schema.sql
+```
+
+**2. Create the site and set the password**
+```bash
+wrangler pages project create volleystats --production-branch main
+wrangler pages secret put APP_PASSWORD --project-name volleystats
+```
+
+**3. Deploy**
+```bash
+wrangler pages deploy public --project-name volleystats --branch main
+```
+
+**Already have it online?** Run the `schema.sql` line again before you deploy. It only adds tables that are missing, so your data is safe. If you
+skip it, the new `spots` table won't be there and your sessions won't load.
 
 ---
 
 ## Notes
 
-- No per-user auth - one shared password for everyone. It's a stat tracker, not your bank app so sorry if security is a little light. If someone gets in and logs a fake session, that's a bridge we'll cross when we get there. A per-user login system would mean a sign-up flow, password resets, and a bunch of session management complexity that isn't worth it for this and I really can't be bothered with any of that.
-- The password is server-side only. It's stored as a Cloudflare environment secret, injected into the Worker at runtime, and checked on every request before anything else runs. It's not in the source code, not in the JS bundle, and inspecting the page won't surface it. 
-  - Thanks Simon Borer for the lesson on frontend security vulnerabilities
-- Film Review mode is named that because the most common use case is watching back game footage and tapping along. Works fine tracking live too - it's just big tap buttons either way. The name makes more sense for how it actually gets used though.
-- Both entry modes have a Standard/Detail stat depth toggle. Standard collapses the +/− breakdowns into single buttons - Continue instead of Continue Plus and Continue Minus, Block instead of Block Kill/Plus/Minus - for when you're watching film at speed and don't want to think that hard. Detail gives you every field. The toggle (and Film vs Manual) is remembered per device in localStorage, so the form opens the way you left it.
-- Standard's "Continue" is a single box but the database has two columns behind it. Typing a total adjusts `continued_plus` by the difference and leaves `continued_minus` alone; if the total you type is lower than `continued_minus`, plus goes to zero and minus absorbs the rest. So a split you entered in Detail survives a trip through Standard instead of getting flattened. The other detail-only fields (block +/−, dig+) aren't editable in Standard at all - if a set has values in them, a line under the grid tells you so rather than pretending they don't exist.
-- Sessions store the date as a plain `YYYY-MM-DD` string with no timezone attached. Throughout the app, dates are parsed as `T12:00:00Z` (UTC noon) before being passed to `Date`. This prevents timezone offsets from shifting the date - if your system is UTC-5, parsing `2026-04-06` as midnight UTC would display as May 7th. Noon UTC is safe for any timezone plus/minus 12 hours.
-- The efficiency formula is `(kills + block_kills - errors) / attempts`, where attempts = kills + errors + continued_plus + continued_minus. Block kills end the rally so they count toward efficiency, but they aren't attack attempts so they don't go in the denominator. It can go negative - if errors exceed kills + block kills, the number goes red.
-  - **THE ABOVE MIGHT ALL BE SUBJECT TO CHANGE BASED ON RENEE'S EVALUATION**
-- Every derived number has an ⓘ next to it that opens a plain-English explanation of how it's worked out, followed by the actual weights: what each event is worth in the top of the fraction, and what the whole thing gets divided by. Events worth nothing are still listed as `0`, because "does a 2-Pass count toward good pass %?" is exactly the question the table should answer. It's a tap, not a hover, because `title` attributes do nothing on a phone and the phone is where this gets used.
-- The tooltip is `position: fixed` and placed by hand in viewport coordinates. Accordions, cards and table wrappers all clip with `overflow: hidden`, which used to cut the bottom off any bubble opened near the end of a section; fixed escapes every clipping context. It flips above the ⓘ when there isn't room below, clamps to both screen edges, and follows the button on scroll rather than closing - dismissing on scroll sounds tidier until the address bar sliding away on a phone counts as a scroll and shuts the thing the moment you open it.
-- All four disciplines live in accordions, attack included, so they read as one set rather than one special case plus three others. Each header keeps its headline number visible while closed, so you can see how you're blocking without opening anything. Whether each is open is remembered per device. On the dashboard they hold all-time numbers, a breakdown doughnut and the trend chart; on a session page, that session's numbers and its doughnut. The four summary cards stay at the top as the at-a-glance line.
-- Each discipline gets a breakdown doughnut - what your touches were actually made of. Part-to-whole, never more than five segments, counts and shares in the legend rather than plastered on the slices. The segment colours are a deliberate green→grey→amber→red ramp because these categories are *ordered* (a kill is better than a continue is better than an error), not merely different, so the colour has to carry that direction. The app's own `--success`/`--success-muted` tokens were the obvious first choice and they failed a colourblind-separation check outright - ΔE 7.6 for normal vision, which almost nobody can tell apart as neighbouring slices - so the ramp was re-stepped and re-checked against the dark surface until every adjacent pair cleared both the normal-vision and CVD floors.
-- Block efficiency and dig efficiency mirror attack efficiency - the good stuff minus the damage, over everything you touched, and they can go negative the same way. Blocking is `(block kills + block plus − block minus − block errors) / all block touches`; digging is `(dig plus + digs − dig errors) / all dig attempts`. **Same caveat as attack efficiency: these are mine, not Renée's, and are subject to her evaluation.**
-- Passer rating is the standard 0-4 average - `(4×4-Pass + 3×3-Pass + 2×2-Pass + 1×1-Pass) / total passes`. It sits next to the good pass % rather than replacing it, because they answer different questions: the percentage tells you how often you gave the setter options, the rating gives partial credit for the scrappy ones too. Around 2.3 is serviceable, 2.5+ is good.
-- Chart cards defer their first build so the canvas is laid out before Chart.js measures it. That used to be a plain `requestAnimationFrame`, which is fine on page load but not when a chart is created later - inside an accordion you just opened - since rAF doesn't fire in a background tab. It now races rAF against a 50ms timer and takes whichever lands first.
-- Pass rating is (4-Pass + 3-Pass) % - straight percentage of passes graded a 3 or 4. Both grades give the setter real options, so lumping them together as "good passes" is more useful than tracking 4s alone because I'm only human and I can't be perfect and passing is hard man. 50%+ is a reasonable benchmark I guess?
+- Attack efficiency is `(kills + blocks that scored - errors) / attacks`. 30% and up is strong. It can go negative if you're having a rough night.
+- A good pass is a 3 or a 4, since both give your setter real options. I'm not only counting 4s because I'm only human and passing is hard man.
+- The scoring is my own take and might change.
+- Pushing to GitHub doesn't deploy anything, you have to run the deploy command.
+
+---
+
+## Project structure
+
+| File | What's in it |
+|---|---|
+| `public/app.js` | Every screen, the charts and the scoring |
+| `public/data.js` | The only file that talks to the server |
+| `public/style.css` | All the styles |
+| `functions/api/[[route]].js` | The server. Checks the password, then reads and saves |
+| `schema.sql` | Database tables |
+| `seed.sql` | The sample season |
+| `drafts/` | The new look. `fresh.html` is the one that won, the rest are the ones that didn't |
+
+If you want the long version, [how it works](docs/how-it-works.md) goes through every screen, the database, the API and why I did things the way I did.
 
 ---
 
 ## #TODO
 
-- Serve stats (aces, service errors)
+- Move the new look into the real app
 - Export to CSV and import from CSV
 - Per-user stats comparison view
 - Date range filter on History (right now it's exact-date only)
 - Per-set efficiency chart (not just per-session)
 - Update live preview at the bottom of log session window to be conscious of stat mode
+
+---
+
+## Credits
+
+- Logo: [Volleyball net icons created by surang - Flaticon](https://www.flaticon.com/free-icons/volleyball-net)
+- Charts: [Chart.js](https://www.chartjs.org)
+- Fonts in the new look: Anybody and Atkinson Hyperlegible Next, both under the [Open Font License](drafts/fonts/OFL-anybody.txt)
+
+The sessions in the screenshots are made up. I wish I passed like that.
