@@ -1,8 +1,4 @@
-<div align="center">
-
-<img src="drafts/icons/volleyball.png" width="112" alt="VolleyStats logo: a blue, white and yellow volleyball">
-
-# VolleyStats
+# <img src="drafts/icons/volleyball.png" width="44" align="top" alt=""> VolleyStats
 
 **A volleyball stat tracker for your phone. Tap what happened, see what needs work.**
 
@@ -11,8 +7,6 @@
 <img src="docs/home.webp" width="205" alt="Home: a score for each of five skills, with a line marking strong"> <img src="docs/log.webp" width="205" alt="Logging a game: one big button for each result, grouped by skill"> <img src="docs/spot.webp" width="205" alt="Logging where a kill landed by tapping a spot on the court"> <img src="docs/heat-map.webp" width="205" alt="The heat map in dark mode, showing where attacks scored and where errors went">
 
 <sub>The new look, still a work in progress.</sub>
-
-</div>
 
 A volleyball stat tracker for logging my own games and going over film after. I wanted something I could pull up on my phone at a match
 without having to fight Excel (macros are annoying to use without an Office sub so). You tap a button every time you touch the ball, and it
@@ -53,8 +47,8 @@ This is what the screenshots are. It's in [`drafts/`](drafts) and it's still a p
 
 No ads and no tracking. Everything you log sits in the Cloudflare database of whoever is running the app.
 
-There's one password for everybody though, and anyone who has it can see and change everyone's stats. It's for friends, so that's fine for now,
-but don't put anything in the notes you wouldn't say in the group chat.
+There's one password for everybody though, and anyone who has it can see and change everyone's stats and notes. It's for friends, so that's
+fine for now.
 
 Fonts load from Google and Chart.js loads from jsDelivr, so those two can see your IP address like on most websites.
 
@@ -125,7 +119,7 @@ skip it, the new `spots` table won't be there and your sessions won't load.
 
 ## Notes
 
-- Attack efficiency is `(kills + blocks that scored - errors) / attacks`. 30% and up is strong. It can go negative if you're having a rough night.
+- Attack efficiency is `(kills + blocks that scored - errors) / attacks`. 30% and up is strong. It can go negative.
 - A good pass is a 3 or a 4, since both give your setter real options. I'm not only counting 4s because I'm only human and passing is hard man.
 - The scoring is my own take and might change.
 - Pushing to GitHub doesn't deploy anything, you have to run the deploy command.
@@ -142,7 +136,7 @@ skip it, the new `spots` table won't be there and your sessions won't load.
 | `functions/api/[[route]].js` | The server. Checks the password, then reads and saves |
 | `schema.sql` | Database tables |
 | `seed.sql` | The sample season |
-| `drafts/` | The new look. `fresh.html` is the one that won, the rest are the ones that didn't |
+| `drafts/` | The new look. Open `fresh.html` to see it |
 
 If you want the long version, [how it works](docs/how-it-works.md) goes through every screen, the database, the API and why I did things the way I did.
 
@@ -165,4 +159,4 @@ If you want the long version, [how it works](docs/how-it-works.md) goes through 
 - Charts: [Chart.js](https://www.chartjs.org)
 - Fonts in the new look: Anybody and Atkinson Hyperlegible Next, both under the [Open Font License](drafts/fonts/OFL-anybody.txt)
 
-The sessions in the screenshots are made up. I wish I passed like that.
+The sessions in the screenshots are made up.

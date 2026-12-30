@@ -115,6 +115,7 @@ function insertSets(env, sessionId, sets = []) {
   ));
 }
 
+// Spots are named from your own side of the net. Errors can only land in the last list.
 const LANDED_IN = [
   'deep_left', 'deep_middle', 'deep_right',
   'mid_left', 'mid_middle', 'mid_right',
@@ -198,6 +199,7 @@ async function handleUpdateSession(id, request, env) {
     statements.push(
       env.DB.prepare('DELETE FROM sets WHERE session_id = ?').bind(id),
       ...insertSets(env, id, sets),
+      // The current app doesn't send spots, so only clear them when they were sent or the set is gone.
       env.DB.prepare('DELETE FROM spots WHERE session_id = ? AND set_number > ?')
         .bind(id, sets.some(set => set.spots) ? 0 : sets.length),
       ...insertSpots(env, id, spots)

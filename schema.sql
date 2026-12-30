@@ -1,4 +1,4 @@
--- VolleyStats schema. Three tables: users, sessions, sets.
+-- VolleyStats schema. Four tables: users, sessions, sets, spots.
 --
 -- Sets get their own table instead of being a JSON blob on the session row,
 -- so I can run real SQL against per-set data later - things like avg kills
